@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.73';
+  const VERSION = 'V.2026.74';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -457,6 +457,27 @@
     const dias = f.ventas.map((v, i) => `${D.fechaCorta(D.sumarDias(ui.fecha, f.offs[i]))}: ${n0(v)}`).join(' · ');
     const li = (t, v, cls = '') => `<li><span>${t}</span><span class="v ${cls}">${v}</span></li>`;
     const falta = f.teoricoManana < 0;
+    /* S11 es de donde sale el tostado: junto a su cálculo se ve cuánto S11T
+       quedó en bolsas. Lo escrito a mano en Secundarios manda sobre la lectura. */
+    let s11t = null;
+    if (f.clave === 'S11' && window.Secundarios) {
+      const S = window.Secundarios;
+      const a = S.alertaS11T(ui.fecha);
+      const mano = String(S.valor(S.leer() || {}, 'esp', 'S11T', 'parr') ?? '').trim();
+      const parr = mano !== '' && !Number.isNaN(S.num(mano)) ? S.num(mano) : a.parrillas;
+      s11t = { fecha: a.fecha, mano: mano !== '' && parr != null && parr !== a.parrillas,
+        parr, bolsas: parr == null ? null : Math.round(parr * S.POR_PARRILLA_S11T),
+        poco: parr != null && parr <= S.TOPE_S11T };
+    }
+    const liS11T = !s11t ? '' : li(`Inventario S11T (PM ${esc(D.fechaCorta(s11t.fecha))})`,
+      s11t.parr == null ? '<span class="dim">sin conteo</span>'
+        : `${n2(s11t.parr)} parr × ${window.Secundarios.POR_PARRILLA_S11T} = <b>${n0(s11t.bolsas)} b</b>`,
+      s11t.poco ? 'neg' : '');
+    const pS11T = !s11t ? '' : `<p>${s11t.parr == null
+      ? `No hay conteo de <b>S11T</b> de la tarde del ${esc(D.fechaCorta(s11t.fecha))}.`
+      : `De S11T quedan <b>${n0(s11t.bolsas)} bolsas</b> (${n2(s11t.parr)} parrillas × ${window.Secundarios.POR_PARRILLA_S11T})
+         según el conteo de la tarde del ${esc(D.fechaCorta(s11t.fecha))}${s11t.mano ? ', corregido a mano en Secundarios' : ''}.
+         ${s11t.poco ? '<b class="neg">Queda poco para tostar.</b>' : ''}`}</p>`;
     return `<div class="expl">
       <div>
         <h4>POR QUÉ ESTE SUGERIDO</h4>
@@ -476,6 +497,7 @@
         ${f.pedidos.length ? `<p><b>Pedidos especiales incluidos:</b> ${f.pedidos.map((p) =>
             `${n0(p.bolsas)} b para ${esc(p.cliente || 'sin cliente')}, entrega ${esc(D.fechaCorta(p.fecha))}`).join(' · ')}.
             Se producen con ${f.anticipacion} día${f.anticipacion === 1 ? '' : 's'} de anticipación.</p>` : ''}
+        ${pS11T}
         ${f.faltaPedido > 0 ? `<p class="neg"><b>Ojo:</b> faltan ${n0(f.faltaPedido)} bolsas para cubrir el pedido.</p>` : ''}
         ${falta ? `<p class="neg"><b>Ojo:</b> con lo decidido, mañana cierras en ${n0(f.teoricoManana)} bolsas.</p>` : ''}
       </div>
@@ -495,6 +517,7 @@
           ${li('Decidido', n2(f.decididoQQ) + ' QQ', '')}
           ${li('<b>Teórico PM mañana</b>', `<b class="${f.teoricoManana < 0 ? 'neg' : ''}">${n0(f.teoricoManana)} b</b>`)}
           ${li('Cobertura resultante', f.cobertura == null ? '—' : n1(f.cobertura) + ' días')}
+          ${liS11T}
         </ul>
         <p class="dim" style="font-size:.82rem;margin-top:8px">
           Vida útil ${p.vidaUtil} días, con ${p.minDespacho} de mínimo al despachar.</p>
