@@ -275,6 +275,8 @@
            'porcentaje' reparte por el peso de cada turno */
       reparto: p.reparto === 'porcentaje' ? 'porcentaje' : 'cascada',
       pesos: { ...(p.pesos || {}) },
+      /* Tope de la clave en cada turno, en QQ. Sin entrada = sin tope. */
+      topeTurno: { ...(p.topeTurno || {}) },
       prodEnConteo: !!p.prodEnConteo,
       /* Producción pareja en la semana (claves que un cliente compra en bloques). */
       nivelado: !!p.nivelado,

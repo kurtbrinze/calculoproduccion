@@ -478,6 +478,14 @@
     const libre = cupos(estado, base, objetivo, fecha);
 
     const falta = {}, mult = {}, pref = {}, dado = {};
+    /* Tope de la clave en cada turno (Parámetros → Productos). Lo que le queda
+       a esa clave en ese turno; sin tope, todo el cupo del turno. Así una clave
+       grande no se come la capacidad que el turno necesita para los otros panes:
+       al llegar a su tope, lo que falta pasa al siguiente turno. */
+    const cab = (c, t) => {
+      const tt = Number(((estado.params.prod[c] || {}).topeTurno || {})[t]) || 0;
+      return tt > 0 ? Math.max(0, redondea(tt - ((dado[c] || {})[t] || 0), 2)) : Infinity;
+    };
     /* Las claves cuyos turnos no trabajan ese día no entran al reparto: no es
        que no quepan, es que esa planta descansa. Se reportan aparte. */
     const sinTurnoHoy = [];
@@ -525,7 +533,7 @@
         const ideal = i === hoy.length - 1 ? queda
           : Math.min(queda, m > 0 ? alMultiploArriba(total * ((Number(pesos[t]) || 0) / suma), m)
                                   : total * ((Number(pesos[t]) || 0) / suma));
-        const dar = redondea(Math.min(ideal, libre[t] || 0), 2);
+        const dar = redondea(Math.min(ideal, libre[t] || 0, cab(c, t)), 2);
         if (dar <= 1e-9) return;
         dado[c][t] = redondea((dado[c][t] || 0) + dar, 2);
         libre[t] = redondea(libre[t] - dar, 2);
@@ -534,7 +542,7 @@
       falta[c] = redondea(total - dadoYa, 2);
     });
 
-    const conCupo = (c) => pref[c].find((t) => (libre[t] || 0) > 1e-9);
+    const conCupo = (c) => pref[c].find((t) => (libre[t] || 0) > 1e-9 && cab(c, t) > 1e-9);
 
     for (let vuelta = 0; vuelta < 6; vuelta++) {
       let avance = false;
@@ -544,12 +552,15 @@
         const cand = Object.keys(falta).filter((c) => falta[c] > 1e-9 && conCupo(c) === turno);
         if (!cand.length) continue;
 
-        const pide = cand.reduce((a, c) => a + falta[c], 0);
+        /* Lo que cada clave puede pedirle a este turno, ya con su tope. */
+        const pc = {};
+        cand.forEach((c) => { pc[c] = Math.min(falta[c], cab(c, turno)); });
+        const pide = cand.reduce((a, c) => a + pc[c], 0);
         if (pide <= cupo + 1e-9) {
           // cabe todo: cada clave recibe lo que le falta
           cand.forEach((c) => {
-            const dar = alMultiploAbajo(Math.min(falta[c], libre[turno]), mult[c]) ||
-                        (libre[turno] + 1e-9 >= mult[c] ? mult[c] : 0);
+            const dar = alMultiploAbajo(Math.min(pc[c], libre[turno]), mult[c]) ||
+                        (libre[turno] + 1e-9 >= mult[c] && pc[c] + 1e-9 >= mult[c] ? mult[c] : 0);
             if (dar <= 0) return;
             dado[c][turno] = redondea((dado[c][turno] || 0) + dar, 2);
             libre[turno] = redondea(libre[turno] - dar, 2);
@@ -560,8 +571,8 @@
           // no cabe: reparto proporcional, redondeando hacia abajo al múltiplo
           const parte = {};
           cand.forEach((c) => {
-            const bruto = cupo * (falta[c] / pide);
-            parte[c] = { bruto, dar: alMultiploAbajo(Math.min(bruto, falta[c]), mult[c]) };
+            const bruto = cupo * (pc[c] / pide);
+            parte[c] = { bruto, dar: alMultiploAbajo(Math.min(bruto, pc[c]), mult[c]) };
           });
           cand.forEach((c) => {
             const dar = parte[c].dar;
@@ -575,10 +586,11 @@
           let guarda = 0;
           while (libre[turno] > 1e-9 && guarda++ < 200) {
             const elegible = cand
-              .filter((c) => falta[c] > 1e-9 && mult[c] > 0 && libre[turno] + 1e-9 >= mult[c])
+              .filter((c) => falta[c] > 1e-9 && mult[c] > 0 && libre[turno] + 1e-9 >= mult[c]
+                && cab(c, turno) + 1e-9 >= mult[c])
               .sort((a, b) => (parte[b].bruto - (dado[b][turno] || 0)) - (parte[a].bruto - (dado[a][turno] || 0)));
             if (!elegible.length) break;
-            const c = elegible[0], dar = Math.min(mult[c], falta[c]);
+            const c = elegible[0], dar = Math.min(mult[c], falta[c], cab(c, turno));
             dado[c][turno] = redondea((dado[c][turno] || 0) + dar, 2);
             libre[turno] = redondea(libre[turno] - dar, 2);
             falta[c] = redondea(falta[c] - dar, 2);
@@ -607,7 +619,8 @@
         });
       let guarda = 0;
       while (usado < minimo - 1e-9 && guarda++ < 200) {
-        const f = aptas.find((x) => (mult[x.clave] || 0) > 0 && usado + mult[x.clave] <= (cfg.tope || 0) + 1e-9);
+        const f = aptas.find((x) => (mult[x.clave] || 0) > 0 && usado + mult[x.clave] <= (cfg.tope || 0) + 1e-9
+          && cab(x.clave, t.id) + 1e-9 >= mult[x.clave]);
         if (!f) break;
         const m = mult[f.clave];
         dado[f.clave][t.id] = redondea((dado[f.clave][t.id] || 0) + m, 2);

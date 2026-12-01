@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.75';
+  const VERSION = 'V.2026.76';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1939,8 +1939,17 @@
 
     const prods = D.productos().map((p) => {
       const c = P.prod[p.clave], pol = C.politica(P, p.clave);
-      const chips = D.TURNOS.map((t) => `<label class="sw turnochip" title="${esc(t.nombre)} · ${esc(D.plantaDeTurno(t.id))}">
-        <input type="checkbox" data-pt="${p.clave}" data-tid="${t.id}" ${(c.turnos || []).includes(t.id) ? 'checked' : ''}> ${esc(t.nombre)}</label>`).join('');
+      /* Junto a cada turno marcado va el tope de la clave en ese turno: hasta
+         ahí se le da y lo que falte pasa al siguiente. Vacío = sin tope. */
+      const chips = D.TURNOS.map((t) => {
+        const on = (c.turnos || []).includes(t.id);
+        const tt = (c.topeTurno || {})[t.id];
+        return `<label class="sw turnochip" title="${esc(t.nombre)} · ${esc(D.plantaDeTurno(t.id))}">
+        <input type="checkbox" data-pt="${p.clave}" data-tid="${t.id}" ${on ? 'checked' : ''}> ${esc(t.nombre)}${on
+          ? ` <input class="inqq mini3" inputmode="decimal" data-ptt="${p.clave}" data-tid="${t.id}"
+              value="${tt ?? ''}" placeholder="tope" title="Máximo QQ de ${esc(p.clave)} en ${esc(t.nombre)}; vacío = sin tope"
+              aria-label="Tope de ${esc(p.clave)} en ${esc(t.nombre)}" style="width:52px">` : ''}</label>`;
+      }).join('');
       const des = C.turnosUtiles(P, p.clave).desajuste;
       return `<tr${des ? ' class="ojo"' : ''}>
         <td class="l clave">${esc(p.clave)}${des ? '<span class="mini neg">sin turno en su planta</span>' : ''}</td>
@@ -2099,7 +2108,7 @@
           ${th2('Clave', '', 'l')}${th2('Planta', '', 'l')}${th2('Bolsas/QQ', '')}${th2('Múltiplo QQ', '')}
           ${th2('Colchón', 'vacío = familia')}${th2('Vida útil', 'vacío = familia')}
           ${th2('Máx QQ/día', 'moldes × vueltas')}${th2('Reparto', 'entre sus turnos')}
-          ${th2('Turnos que la pueden hacer', '', 'l')}${th2('Prod. ya en el conteo', '')}
+          ${th2('Turnos que la pueden hacer', 'y su tope QQ en cada uno', 'l')}${th2('Prod. ya en el conteo', '')}
           ${th2('Nivelada', 'pareja en la semana')}${th2('Activo', '')}<th class="l"></th></tr></thead>
           <tbody>${prods}</tbody></table></div>
         <p class="dim" style="font-size:.84rem;margin:10px 2px">
@@ -3296,6 +3305,11 @@
       D.guardarParams(); pintarBolsaClaves(); pintarBolsa(); return true;
     }
     else if (d.pmax) P.prod[d.pmax].maxDia = v === '' ? null : Math.max(0, num(v, 0)) || null;
+    else if (d.ptt) {
+      const f = P.prod[d.ptt], q = v === '' ? 0 : Math.max(0, num(v, 0));
+      f.topeTurno = { ...(f.topeTurno || {}) };
+      if (q > 0) f.topeTurno[d.tid] = q; else delete f.topeTurno[d.tid];
+    }
     else if (d.prep) {
       P.prod[d.prep].reparto = t.value === 'porcentaje' ? 'porcentaje' : 'cascada';
       D.guardarParams(); pintarParametros(); pintarProduccion(); return true;
@@ -3386,7 +3400,7 @@
         (a, b) => D.TURNOS.findIndex((x) => x.id === a) - D.TURNOS.findIndex((x) => x.id === b))
         : lista.filter((x) => x !== d.tid);
     } else toco = false;
-    if (toco) { D.guardarParams(); if (['fvu', 'fmd', 'fco', 'fant', 'pcol', 'pvu'].some((k) => d[k])) pintarParametros(); }
+    if (toco) { D.guardarParams(); if (['fvu', 'fmd', 'fco', 'fant', 'pcol', 'pvu', 'pt'].some((k) => d[k])) pintarParametros(); }
     return toco;
   }
 
