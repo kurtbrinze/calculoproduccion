@@ -276,6 +276,8 @@
       reparto: p.reparto === 'porcentaje' ? 'porcentaje' : 'cascada',
       pesos: { ...(p.pesos || {}) },
       prodEnConteo: !!p.prodEnConteo,
+      /* Producción pareja en la semana (claves que un cliente compra en bloques). */
+      nivelado: !!p.nivelado,
       alias: p.alias || '',
       // null = hereda de la familia
       vidaUtil: null, minDespacho: null, colchon: null,

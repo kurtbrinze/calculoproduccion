@@ -234,33 +234,62 @@
     const disponible = stockAyer + prodAyerB;
     const hoyReal = D.hoyISO();
     const pedHoy = pedidosDe(estado, clave, fecha, hoyReal);
-    const ventaHoy = ventaDe(estado, params, clave, fecha) + bolsasDe(pedHoy);
+    /* Producción nivelada: para claves que un solo cliente compra en bloques
+       (el 10PM3 de BELCA). El promedio ya trae su compra normal, así que un
+       pedido de ese día no se suma encima: reemplaza al promedio cuando es
+       mayor, que es justo el caso de una promoción. */
+    const nivelado = !!cfg.nivelado;
+    const demNiv = (iso) => Math.max(ventaDe(estado, params, clave, iso),
+      bolsasDe(pedidosDe(estado, clave, iso, hoyReal)));
+    const ventaHoy = nivelado ? demNiv(fecha)
+      : ventaDe(estado, params, clave, fecha) + bolsasDe(pedHoy);
     const teoricoHoy = Math.max(0, disponible - ventaHoy);
 
     const plantas = plantasDe(params, clave);
-    const offs = offsetsACubrir(params, fecha, cfg.familia, plantas);
+    let offs = offsetsACubrir(params, fecha, cfg.familia, plantas);
+    if (nivelado) offs = [1, 2, 3, 4, 5, 6, 7];
     const nDias = offs.length;
-    const ventas = offs.map((d) => demandaDe(estado, params, clave, D.sumarDias(fecha, d), hoyReal));
+    const ventas = offs.map((d) => (nivelado ? demNiv(D.sumarDias(fecha, d))
+      : demandaDe(estado, params, clave, D.sumarDias(fecha, d), hoyReal)));
     const demandaVenta = offs.reduce((a, d) => a + ventaDe(estado, params, clave, D.sumarDias(fecha, d)), 0);
 
     /* Los pedidos del horizonte ya van dentro de `ventas`; los de más allá se
        suman aparte cuando la próxima corrida llegaría tarde. */
     const pedHorizonte = offs.flatMap((d) => pedidosDe(estado, clave, D.sumarDias(fecha, d), hoyReal));
-    const pedUrgentes = pedidosUrgentes(estado, params, clave, fecha, plantas, offs, hoyReal);
+    const pedUrgentes = nivelado ? [] : pedidosUrgentes(estado, params, clave, fecha, plantas, offs, hoyReal);
     const pedidos = [...pedHorizonte, ...pedUrgentes];
     const pedidoBolsas = bolsasDe(pedidos);
     const demanda = ventas.reduce((a, b) => a + b, 0) + bolsasDe(pedUrgentes);
     const conVenta = ventas.filter((v) => v > 0).length;
     /* El promedio diario rige el colchón y la vida útil, así que sale sólo de
        la venta corriente: un pedido grande no debe inflar el stock de seguridad. */
-    const promDia = conVenta ? demandaVenta / conVenta : 0;
+    /* Nivelada: el promedio es el de la semana entera, días sin compra incluidos. */
+    const promDia = nivelado ? demandaVenta / 7 : (conVenta ? demandaVenta / conVenta : 0);
 
     const { vidaUtil: vu, minDespacho, cobMax, colchon } = politica(params, clave);
     const seguridad = Math.ceil(promDia * colchon);
-    const necesidad = demanda + seguridad - teoricoHoy;
+    let necesidad = demanda + seguridad - teoricoHoy;
     /* El tope de vida útil cuida de no producir de más contra la venta
        promedio; un pedido es demanda firme y no se deja recortar por él. */
-    const topeVida = promDia * cobMax + pedidoBolsas - teoricoHoy;
+    let topeVida = promDia * cobMax + pedidoBolsas - teoricoHoy;
+    /* Nivelada: la menor producción pareja, igual en cada día que se produce
+       desde hoy, con la que el inventario no baja del colchón en ningún día de
+       la semana que viene. Lo de hoy está para mañana. Se recalcula cada día,
+       así que un sobrante o un faltante se corrige solo en las corridas que
+       siguen. El tope de vida útil no la recorta: es pareja por construcción. */
+    let nivelDia = null;
+    if (nivelado) {
+      let n = 0, acum = 0, x = 0;
+      for (let k = 1; k <= 7; k++) {
+        const fp = D.sumarDias(fecha, k - 1);
+        if (k === 1 || produceEse(params, fp, plantas)) n++;
+        acum += ventas[k - 1];
+        if (n > 0) x = Math.max(x, (seguridad + acum - teoricoHoy) / n);
+      }
+      nivelDia = Math.ceil(Math.max(0, x));
+      necesidad = nivelDia;
+      topeVida = Infinity;
+    }
     const sugeridoB = Math.max(0, Math.min(necesidad, topeVida));
     const sugeridoQQcrudo = rend > 0 ? sugeridoB / rend : 0;
     const mult = Number(cfg.mult) || 0;
@@ -271,7 +300,8 @@
     const asign = reg.turnos[clave] || {};
     const decididoQQ = redondea(Object.values(asign).reduce((a, b) => a + (Number(b) || 0), 0), 2);
     const decididoB = decididoQQ * rend;
-    const ventaManana = demandaDe(estado, params, clave, D.sumarDias(fecha, 1), hoyReal);
+    const ventaManana = nivelado ? demNiv(D.sumarDias(fecha, 1))
+      : demandaDe(estado, params, clave, D.sumarDias(fecha, 1), hoyReal);
     const teoricoManana = teoricoHoy + decididoB - ventaManana;
     const cobertura = promDia > 0 ? (teoricoHoy + decididoB) / promDia : null;
 
@@ -282,7 +312,9 @@
     /* Lo que de verdad va a quedar para el pedido, con lo decidido o, si
        todavía no se reparte, con lo sugerido. */
     const cubreB = teoricoHoy + (decididoQQ > 0 ? decididoB : sugeridoQQ * rend);
-    const faltaPedido = pedidoBolsas > 0 ? Math.max(0, pedidoBolsas - cubreB) : 0;
+    /* En nivelada los pedidos se cubren repartidos en varias corridas: lo de
+       hoy solo no tiene por qué alcanzarlos. */
+    const faltaPedido = !nivelado && pedidoBolsas > 0 ? Math.max(0, pedidoBolsas - cubreB) : 0;
 
     let alerta = 'OK';
     if (faltaPedido > 0) alerta = 'PEDIDO EN RIESGO';
@@ -310,7 +342,7 @@
       pedidos, pedidoBolsas, pedidoHoy: bolsasDe(pedHoy), pedHoy,
       pedUrgentes, faltaPedido, anticipacion: anticipacionDe(params, clave),
       necesidad, topeVida, cobMax, vidaUtil: vu, minDespacho, colchon,
-      objetivoDias: nDias + colchon,
+      objetivoDias: nDias + colchon, nivelado, nivelDia,
       sugeridoB, sugeridoQQcrudo, sugeridoQQ,
       asign, decididoQQ, decididoB, bajoLote,
       ventaManana, teoricoManana, cobertura, alerta,

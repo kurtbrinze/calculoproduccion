@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.74';
+  const VERSION = 'V.2026.75';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -485,9 +485,13 @@
         ${f.fechaStock ? 'del ' + esc(D.fechaCorta(f.fechaStock)) : 'anterior'} más
         ${n2(f.prodAyerQQ)} QQ producidos ese día (${n0(f.prodAyerB)} bolsas)${f.yaContado ? ', que no se suman porque ese conteo ya los trae' : ''},
         menos ${n0(f.ventaHoy)} que se venden hoy.</p>
-        <p>Hay que llegar hasta la próxima corrida, o sea <b>${f.nDias} día${f.nDias > 1 ? 's' : ''}</b> de venta
+        ${f.nivelado ? `<p><b>Producción nivelada.</b> La semana que viene pide ${n0(f.demanda)} bolsas
+        (${dias}). Lo más parejo que se puede producir cada día que se produce, sin que el inventario baje de
+        ${n0(f.seguridad)} bolsas (${p.colchon} d de colchón) ningún día, es <b>${n0(f.nivelDia)} bolsas</b>.
+        Un pedido de un día reemplaza al promedio de ese día cuando es mayor.</p>` : ''}
+        ${f.nivelado ? '' : `<p>Hay que llegar hasta la próxima corrida, o sea <b>${f.nDias} día${f.nDias > 1 ? 's' : ''}</b> de venta
         (${dias}), más <b>${p.colchon}</b> de colchón. En total el objetivo es cubrir
-        <b>${f.objetivoDias} días</b>.</p>
+        <b>${f.objetivoDias} días</b>.</p>`}
         <p>${f.sugeridoQQ > 0
             ? `Faltan ${n0(Math.max(0, Math.min(f.necesidad, f.topeVida)))} bolsas, que a ${n0(f.rend)} bolsas por quintal y en múltiplos de ${n2(f.mult)} QQ dan <b>${n2(f.sugeridoQQ)} QQ</b>.`
             : (f.bajoLote
@@ -508,11 +512,12 @@
           ${li('Producción de ayer', n2(f.prodAyerQQ) + ' qq = ' + n0(f.prodAyerB) + ' b')}
           ${li('Venta de hoy', '− ' + n0(f.ventaHoy) + ' b')}
           ${li('<b>Teórico PM hoy</b>', '<b>' + n0(f.teoricoHoy) + ' b</b>', '')}
-          ${li(`Demanda de ${f.nDias} día${f.nDias > 1 ? 's' : ''}`, n0(f.demanda) + ' b')}
+          ${li(f.nivelado ? 'Demanda de la semana' : `Demanda de ${f.nDias} día${f.nDias > 1 ? 's' : ''}`, n0(f.demanda) + ' b')}
           ${f.pedidoBolsas > 0 ? li('De eso, pedidos especiales', '<b>' + n0(f.pedidoBolsas) + ' b</b>') : ''}
           ${li(`Stock de seguridad (${p.colchon} d)`, n0(f.seguridad) + ' b')}
           ${li('Necesidad', n0(f.necesidad) + ' b')}
-          ${li(`Tope por vida útil (${p.cobMax} d)`, n0(f.topeVida) + ' b')}
+          ${f.nivelado ? li('Nivel diario', n0(f.nivelDia) + ' b')
+            : li(`Tope por vida útil (${p.cobMax} d)`, n0(f.topeVida) + ' b')}
           ${li('<b>Sugerido</b>', '<b>' + n2(f.sugeridoQQ) + ' QQ</b>', '')}
           ${li('Decidido', n2(f.decididoQQ) + ' QQ', '')}
           ${li('<b>Teórico PM mañana</b>', `<b class="${f.teoricoManana < 0 ? 'neg' : ''}">${n0(f.teoricoManana)} b</b>`)}
@@ -1955,6 +1960,7 @@
             .join(' · '))}</span>` : ''}</td>
         <td class="l chips">${chips}</td>
         <td><label class="sw"><input type="checkbox" data-pcon="${p.clave}" ${c.prodEnConteo ? 'checked' : ''}></label></td>
+        <td><label class="sw" title="Produce parejo en los días de la semana en vez de cubrir los próximos días. Para claves que un cliente compra en bloques."><input type="checkbox" data-pniv="${p.clave}" ${c.nivelado ? 'checked' : ''}></label></td>
         <td><label class="sw"><input type="checkbox" data-pact="${p.clave}" ${c.activo !== false ? 'checked' : ''}></label></td>
         <td class="l acc">
           <button class="btn sec mini" type="button" data-editar="${esc(p.clave)}">Editar</button>
@@ -2083,7 +2089,8 @@
 
       <div class="card" style="margin-bottom:14px">
         <h3>Productos</h3>
-        <p class="sub">El múltiplo admite dos decimales. Colchón y vida útil vacíos heredan los de la familia.</p>
+        <p class="sub">El múltiplo admite dos decimales. Colchón y vida útil vacíos heredan los de la familia.
+          <b>Nivelada</b> produce parejo en la semana —para claves que un cliente compra en bloques, como BELCA— y un pedido de ese día reemplaza al promedio si es mayor.</p>
         <div class="fila" style="margin-bottom:10px">
           <button class="btn ghost mini" type="button" id="btnNuevoProd">Agregar producto</button>
           <span class="dim" style="font-size:.84rem">«Editar» sirve para cambiar la clave, por ejemplo IN16 a LS19B, sin perder el historial.</span>
@@ -2093,7 +2100,7 @@
           ${th2('Colchón', 'vacío = familia')}${th2('Vida útil', 'vacío = familia')}
           ${th2('Máx QQ/día', 'moldes × vueltas')}${th2('Reparto', 'entre sus turnos')}
           ${th2('Turnos que la pueden hacer', '', 'l')}${th2('Prod. ya en el conteo', '')}
-          ${th2('Activo', '')}<th class="l"></th></tr></thead>
+          ${th2('Nivelada', 'pareja en la semana')}${th2('Activo', '')}<th class="l"></th></tr></thead>
           <tbody>${prods}</tbody></table></div>
         <p class="dim" style="font-size:.84rem;margin:10px 2px">
           «Prod. ya en el conteo» es para el producto que se hace de mañana y que el INV PM de ese día ya trae adentro:
@@ -3303,6 +3310,7 @@
       D.guardarParams(); pintarParametros(); return true;
     }
     else if (d.pcon) P.prod[d.pcon].prodEnConteo = v;
+    else if (d.pniv) P.prod[d.pniv].nivelado = v;
     else if (d.tpl) { P.turnos[d.tpl].planta = t.value; D.guardarParams(); pintarParametros(); return true; }
     else if (d.sparte) {
       window.Sync.fijarParte(d.sparte, v);
