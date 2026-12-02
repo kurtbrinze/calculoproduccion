@@ -171,8 +171,11 @@
    * presentación trae su equivalencia contra la bolsa de la clave madre; las
    * que todavía no la tienen puesta valen 1, que es como se contaban antes.
    */
+  /* Un pedido de Pedidos trae su equivalencia (bolsas de la clave por bolsa
+     pedida, ej. 12DCN → 6CG2N = 2): esa manda, porque la presentación puede no
+     existir en el catálogo de Producción. Sin ella, la de Producción. */
   const bolsasDe = (lista) => lista.reduce(
-    (a, p) => a + (Number(p.bolsas) || 0) * (p.codigo ? D.equivalenciaDe(p.codigo) : 1), 0);
+    (a, p) => a + (Number(p.bolsas) || 0) * (Number(p.eq) > 0 ? Number(p.eq) : (p.codigo ? D.equivalenciaDe(p.codigo) : 1)), 0);
 
   /**
    * Lo que de verdad sale de bodega ese día: la venta promedio más lo que haya
