@@ -921,10 +921,10 @@
   const guardarParams = () => grabar('params', estado.params);
 
   /* Rendimiento por QQ desde la tabla madre del Centro de Control (Rendimientos y capacidades).
-     Solo en el equipo donde la tabla está guardada (la laptop); de ahí el valor viaja a la
-     tablet con la sincronización de siempre. Busca por clave o por alias (PB2 → 12PB2).
-     WYK+P queda con su valor propio mientras se confirma cuál es el correcto (80 aquí, 43 en la tabla). */
-  const REND_PENDIENTE = new Set(['WYK+P']);
+     La tabla se sincroniza sola entre la laptop y la tablet (nube de Pedidos). Se aplica en
+     cuanto el equipo tiene la tabla guardada. Busca por clave o por alias (PB2 → 12PB2,
+     WYK+P → 12WYK+P, que rinde 43 porque lleva más masa que el 12WYK). */
+  const REND_PENDIENTE = new Set();
   function aplicarRendMadre() {
     const R = window.RZRend; if (!R || !R.guardada || !R.guardada()) return 0;
     let n = 0;
@@ -940,6 +940,7 @@
   }
   try { aplicarRendMadre(); } catch (_) {}
   window.addEventListener('storage', (e) => { if (window.RZRend && e.key === window.RZRend.KEY) { window.RZRend.recargar(); try { aplicarRendMadre(); } catch (_) {} } });
+  window.addEventListener('rz-rend-cambio', () => { try { aplicarRendMadre(); } catch (_) {} });
   /* Con los pedidos tomados de la app Pedidos (js/pedidosext.js) lo que hay
      en memoria es de allá: no se escribe encima de los pedidos propios. */
   const pedidosDeAfuera = () => (leer('pedExt', {}) || {}).activo === true;
