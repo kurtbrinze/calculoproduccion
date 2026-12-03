@@ -30,7 +30,7 @@
 
   /* Cada tabla declara sus filas y de qué se componen. `campos` son las
      casillas que se escriben; el resto sale de `calc`. */
-  const TABLAS = [
+  const BASE = [
     {
       id: 'esp',
       nombre: 'Especiales y dulces',
@@ -50,11 +50,11 @@
         /* SR16 es la misma pieza que S16 con otra marca: va a 12 por parrilla
            igual, y se cuenta aparte porque de ahí sale cuánto empacar de esa
            marca. Se escribe acá y se ve también en la tarjeta de S16 total. */
-        { id: 'S16',   clave: 'S16',         por: 12 },
-        { id: 'SR16',  clave: 'SR16',        por: 12 },
-        { id: 'S25M',  clave: 'S25M',        por: 10 },
-        { id: '5HD2',  clave: '5HD2',        por: 18 },
-        { id: '5HD2P', clave: '5HD2 Emp PM', por: 18 },
+        { id: 'S16',   clave: 'S16' },
+        { id: 'SR16',  clave: 'SR16' },
+        { id: 'LS19B', clave: 'LS19B' },
+        { id: '5HD2',  clave: '5HD2' },
+        { id: '5HD2P', clave: '5HD2', etiqueta: '5HD2 Emp PM' },
       ],
       /* La suma de las dos presentaciones de 5HD2, que es la que se apunta. */
       pies: [{ id: 'tot5HD2', t: 'TOTAL 5HD2', de: ['5HD2', '5HD2P'], k: 'total' }],
@@ -200,6 +200,78 @@
     };
   }
 
+  /* ---------- Configuración: qué productos lleva cada tabla y el orden de las tarjetas ----------
+     Se guarda en los parámetros (viaja a la tablet). Las tablas de «parrillas × lo que lleva +
+     sueltos» (Especiales y dulces, Magdalenas) aceptan agregar y quitar productos. Las bolsas
+     por parrilla salen de la tabla madre del Centro (Rendimientos y capacidades) cuando la fila
+     no trae un número propio. */
+  const EDITABLES = ['esp', 'mg'];
+  const cfg = () => (D.estado.params.secCfg = D.estado.params.secCfg || {});
+  const guardarCfg = () => D.guardarParams();
+  const porDe = (f) => {
+    if (f.por) return Number(f.por);
+    try { const v = window.RZRend && window.RZRend.bxp(f.clave); if (v) return v; } catch (_) {}
+    return 1;
+  };
+  function tablas() {
+    const c = cfg();
+    const out = BASE.map((t0) => {
+      let filas = EDITABLES.includes(t0.id) && Array.isArray((c.filas || {})[t0.id]) ? c.filas[t0.id] : t0.filas;
+      filas = filas.map((f) => ({ ...f, por: f.auto ? f.por : porDe(f) }));
+      return { ...t0, filas, editable: EDITABLES.includes(t0.id) };
+    });
+    /* La de S16 suma las dos marcas que se escriben arriba: sólo las que sigan allá. */
+    const esp = out.find((x) => x.id === 'esp'), s16 = out.find((x) => x.id === 's16');
+    if (esp && s16) s16.filas = s16.filas.filter((f) => esp.filas.some((x) => x.id === f.espejo.fila))
+      .map((f) => ({ ...f, por: esp.filas.find((x) => x.id === f.espejo.fila).por }));
+    out.forEach((t) => {
+      const t0 = BASE.find((x) => x.id === t.id);
+      t.pies = (t0.pies || []).filter((pie) => pie.de === '*' || pie.de.every((id) => t.filas.some((f) => f.id === id)));
+    });
+    return out;
+  }
+  function orden() {
+    const ids = BASE.map((t) => t.id), o = (cfg().orden || []).filter((x) => ids.includes(x));
+    return o.concat(ids.filter((x) => !o.includes(x)));
+  }
+  function mover(id, paso) {
+    const o = orden(), i = o.indexOf(id), j = i + paso;
+    if (i < 0 || j < 0 || j >= o.length) return;
+    [o[i], o[j]] = [o[j], o[i]]; cfg().orden = o; guardarCfg();
+  }
+  function agregarFila(tablaId, clave, por, etiqueta) {
+    const t = tablas().find((x) => x.id === tablaId); if (!t || !t.editable) return 'No se puede editar esa tabla.';
+    clave = String(clave || '').trim().toUpperCase(); if (!clave) return 'Escribe la clave.';
+    let id = clave.replace(/\s+/g, ''); let n = 2;
+    while (t.filas.some((f) => f.id === id)) id = clave.replace(/\s+/g, '') + '_' + n++;
+    const filas = t.filas.map(({ id: i, clave: c, etiqueta: e, auto, por: p }) => {
+      const o = { id: i, clave: c }; if (e) o.etiqueta = e; if (auto) { o.auto = auto; o.por = p; }
+      const base = (BASE.find((x) => x.id === tablaId).filas.find((x) => x.id === i) || {});
+      if (base.por && !auto) o.por = base.por;
+      const prev = ((cfg().filas || {})[tablaId] || []).find((x) => x.id === i); if (prev && prev.por) o.por = prev.por;
+      return o;
+    });
+    const nueva = { id, clave }; if (Number(por) > 0) nueva.por = Number(por); if (etiqueta) nueva.etiqueta = String(etiqueta).trim();
+    filas.push(nueva);
+    cfg().filas = { ...(cfg().filas || {}), [tablaId]: filas }; guardarCfg();
+    return null;
+  }
+  function quitarFila(tablaId, filaId) {
+    const t = tablas().find((x) => x.id === tablaId); if (!t || !t.editable) return;
+    const actual = Array.isArray((cfg().filas || {})[tablaId]) ? cfg().filas[tablaId]
+      : BASE.find((x) => x.id === tablaId).filas.map((f) => ({ ...f }));
+    cfg().filas = { ...(cfg().filas || {}), [tablaId]: actual.filter((f) => f.id !== filaId) }; guardarCfg();
+  }
+  function moverFila(tablaId, filaId, paso) {
+    const actual = Array.isArray((cfg().filas || {})[tablaId]) ? cfg().filas[tablaId].slice()
+      : BASE.find((x) => x.id === tablaId).filas.map((f) => ({ ...f }));
+    const i = actual.findIndex((f) => f.id === filaId), j = i + paso;
+    if (i < 0 || j < 0 || j >= actual.length) return;
+    [actual[i], actual[j]] = [actual[j], actual[i]];
+    cfg().filas = { ...(cfg().filas || {}), [tablaId]: actual }; guardarCfg();
+  }
+  function restablecerTabla(tablaId) { const f = { ...(cfg().filas || {}) }; delete f[tablaId]; cfg().filas = f; guardarCfg(); }
+
   // ---------- guardado ----------
   /* Una sola hoja de trabajo, sin fecha, que vive fuera de los días. Antes era
      puramente local; ahora el dato vive en el estado de la app y viaja como su
@@ -217,14 +289,14 @@
 
   /** Lee una casilla, siguiendo el espejo si la fila lo tiene. */
   function valor(datos, tablaId, filaId, campo) {
-    const t = TABLAS.find((x) => x.id === tablaId);
+    const t = tablas().find((x) => x.id === tablaId);
     const f = t && t.filas.find((x) => x.id === filaId);
     if (f && f.espejo) return ((datos[f.espejo.tabla] || {})[f.espejo.fila] || {})[campo] ?? '';
     return ((datos[tablaId] || {})[filaId] || {})[campo] ?? '';
   }
 
   function escribir(datos, tablaId, filaId, campo, v) {
-    const t = TABLAS.find((x) => x.id === tablaId);
+    const t = tablas().find((x) => x.id === tablaId);
     const f = t && t.filas.find((x) => x.id === filaId);
     /* Escribir en una fila espejo escribe en su original: el S16 es uno solo. */
     const dt = f && f.espejo ? f.espejo.tabla : tablaId;
@@ -289,7 +361,7 @@
   }
 
   window.Secundarios = {
-    TABLAS, BELCA, leer, grabar, limpiar, escribir, valor, resolver,
+    get TABLAS() { return tablas(); }, BASE, BELCA, orden, mover, agregarFila, quitarFila, moverFila, restablecerTabla, EDITABLES, leer, grabar, limpiar, escribir, valor, resolver,
     alertaS11T, lecturaS11T, POR_PARRILLA_S11T, TOPE_S11T,
     calcBelca, calcCz, num, r2, PERCHA, CZ3_POR_PERCHA,
   };
