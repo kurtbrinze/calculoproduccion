@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.78';
+  const VERSION = 'V.2026.79';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1956,7 +1956,7 @@
         <td class="l pz">${D.PLANTAS.map((x) => `<label class="sw" title="${esc(x.nombre)}">
           <input type="checkbox" data-ppl="${p.clave}" data-plid="${x.id}"
             ${(c.plantas || {})[x.id] ? 'checked' : ''}> ${esc(x.id)}</label>`).join('')}</td>
-        <td><input class="inqq" inputmode="decimal" data-prend="${p.clave}" value="${c.rend}" aria-label="Rendimiento ${p.clave}"></td>
+        <td>${c.rendMadre ? `<span title="Viene de la tabla madre Rendimientos y capacidades del Centro de Control. Se cambia allá."><b>${n0(c.rend)}</b> <span class="mini">madre</span></span>` : `<input class="inqq" inputmode="decimal" data-prend="${p.clave}" value="${c.rend}" aria-label="Rendimiento ${p.clave}">`}</td>
         <td><input class="inqq" inputmode="decimal" step="0.01" data-pmult="${p.clave}" value="${c.mult}" aria-label="Múltiplo ${p.clave}"></td>
         <td><input class="inqq" inputmode="decimal" data-pcol="${p.clave}" value="${c.colchon ?? ''}" placeholder="${pol.colchon}" aria-label="Colchón ${p.clave}"></td>
         <td><input class="inqq" inputmode="numeric" data-pvu="${p.clave}" value="${c.vidaUtil ?? ''}" placeholder="${pol.vidaUtil}" aria-label="Vida útil ${p.clave}"></td>

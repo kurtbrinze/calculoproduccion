@@ -919,6 +919,27 @@
   const areasUsadas = () => AREAS.filter((a) => clavesDeArea(a.id).length);
 
   const guardarParams = () => grabar('params', estado.params);
+
+  /* Rendimiento por QQ desde la tabla madre del Centro de Control (Rendimientos y capacidades).
+     Solo en el equipo donde la tabla está guardada (la laptop); de ahí el valor viaja a la
+     tablet con la sincronización de siempre. Busca por clave o por alias (PB2 → 12PB2).
+     WYK+P queda con su valor propio mientras se confirma cuál es el correcto (80 aquí, 43 en la tabla). */
+  const REND_PENDIENTE = new Set(['WYK+P']);
+  function aplicarRendMadre() {
+    const R = window.RZRend; if (!R || !R.guardada || !R.guardada()) return 0;
+    let n = 0;
+    Object.values(estado.params.prod || {}).forEach((p) => {
+      if (!p || REND_PENDIENTE.has(p.clave)) return;
+      const r = R.rend(p.clave); if (!(r > 0)) return;
+      const v = Math.round(r * 100) / 100;
+      if (!p.rendMadre) { p.rendMadre = true; n++; }
+      if (Number(p.rend) !== v) { p.rend = v; n++; }
+    });
+    if (n) guardarParams();
+    return n;
+  }
+  try { aplicarRendMadre(); } catch (_) {}
+  window.addEventListener('storage', (e) => { if (window.RZRend && e.key === window.RZRend.KEY) { window.RZRend.recargar(); try { aplicarRendMadre(); } catch (_) {} } });
   /* Con los pedidos tomados de la app Pedidos (js/pedidosext.js) lo que hay
      en memoria es de allá: no se escribe encima de los pedidos propios. */
   const pedidosDeAfuera = () => (leer('pedExt', {}) || {}).activo === true;
