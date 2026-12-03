@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.80';
+  const VERSION = 'V.2026.81';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1506,6 +1506,7 @@
   }
 
   // ================= CÁLCULOS SECUNDARIOS =================
+  let editando = null;   // tabla de Cálculos con la edición de productos abierta
   function pintarSecundarios() {
     const S = window.Secundarios;
     const datos = S.leer();
@@ -1540,8 +1541,9 @@
       const tb = t.filas.map((f) => `<tr>${t.cols.map((c) => {
         if (c.k === 'clave') {
           const pie = f.espejo ? 'viene de arriba'
-            : (f.auto ? `del conteo del ${D.fechaCorta(S.lecturaS11T(ui.fecha).fecha)} · ${f.por} por parrilla` : '');
-          return `<td class="l clave">${esc(f.clave)}${pie ? `<span class="mini">${esc(pie)}</span>` : ''}</td>`;
+            : (f.auto ? `del conteo del ${D.fechaCorta(S.lecturaS11T(ui.fecha).fecha)} · ${f.por} por parrilla`
+              : (t.editable ? `${n2(f.por)} por parrilla` : ''));
+          return `<td class="l clave">${esc(f.etiqueta || f.clave)}${pie ? `<span class="mini">${esc(pie)}</span>` : ''}</td>`;
         }
         if (c.entra) {
           /* La casilla que viene de la lectura va en gris, como pista: se ve
@@ -1557,13 +1559,27 @@
         }
         const v = f.calc[c.k];
         return `<td class="num ${c.fuerte ? '' : 'dim'}">${v ? (c.fuerte ? `<b>${n2(v)}</b>` : n2(v)) : ''}</td>`;
-      }).join('')}</tr>`).join('');
+      }).join('')}${editando === t.id ? `<td style="white-space:nowrap">
+          <button class="btn sec mini" data-secfila="${t.id}" data-f="${esc(f.id)}" data-paso="-1" title="Subir" aria-label="Subir ${esc(f.clave)}">▲</button>
+          <button class="btn sec mini" data-secfila="${t.id}" data-f="${esc(f.id)}" data-paso="1" title="Bajar" aria-label="Bajar ${esc(f.clave)}">▼</button>
+          <button class="btn sec mini" data-secquitar="${t.id}" data-f="${esc(f.id)}" title="Quitar" aria-label="Quitar ${esc(f.clave)}">Quitar</button></td>` : ''}</tr>`).join('');
       const pies = t.pies.map((p) => `<tr><td class="l">${esc(p.t)}</td>
         ${t.cols.slice(1, -1).map(() => '<td></td>').join('')}
-        <td class="num"><b>${n2(p.valor)}</b></td></tr>`).join('');
+        <td class="num"><b>${n2(p.valor)}</b></td>${editando === t.id ? '<td></td>' : ''}</tr>`).join('');
+      const thEd = editando === t.id ? '<th></th>' : '';
+      const claves = [...new Set(D.productos().map((p) => p.clave).concat(window.RZRend ? window.RZRend.filas().filter((f) => !f.cliente).map((f) => f.clave) : []))].sort();
+      const extra = editando === t.id ? `<div class="fila" style="padding:10px 16px;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line)">
+          <input id="secNClave" list="secDlClaves" placeholder="Clave" style="width:110px" aria-label="Clave a agregar">
+          <datalist id="secDlClaves">${claves.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+          <input id="secNPor" inputmode="decimal" placeholder="Por parrilla" style="width:110px" aria-label="Unidades por parrilla">
+          <input id="secNEtq" placeholder="Nombre a mostrar (opcional)" style="width:200px" aria-label="Nombre a mostrar">
+          <button class="btn" data-secagregar="${t.id}">Agregar</button>
+          <button class="btn sec" data-secinicial="${t.id}">Volver a los productos iniciales</button>
+          <span class="mini">Si dejas «Por parrilla» vacío se usa la tabla madre de Rendimientos y capacidades.</span></div>` : '';
+      const acciones = (t.editable ? `<button class="btn sec mini" data-secedit="${t.id}">${editando === t.id ? 'Listo' : 'Productos'}</button>` : '');
       partes.push(tarjetaSec(t.nombre, t.nota,
-        `<table><thead><tr>${th}</tr></thead><tbody>${tb}</tbody>
-         <tfoot>${pies}</tfoot></table>`));
+        `<table><thead><tr>${th}${thEd}</tr></thead><tbody>${tb}</tbody>
+         <tfoot>${pies}</tfoot></table>`, extra, t.id, acciones));
     });
 
     // --- BELCA ---
@@ -1599,16 +1615,20 @@
     const porId = Object.fromEntries(partes.map((h, i) => [S.TABLAS[i].id, h]));
     /* BELCA se mudó a la app Pedidos (pestaña Preparación). */
     void belcaCard;
-    $('#secCont').innerHTML = [porId.esp, porId.s16, porId.mg, porId.pl1]
-      .filter(Boolean).join('');
+    $('#secCont').innerHTML = S.orden().map((id) => porId[id]).filter(Boolean).join('');
     pintarCz5();
   }
 
-  const tarjetaSec = (titulo, nota, tabla, extra) =>
+  const tarjetaSec = (titulo, nota, tabla, extra, id, acciones) =>
     `<div class="card" style="margin-bottom:14px;padding:0;overflow:hidden">
-      <div style="padding:12px 16px">
+      <div style="padding:12px 16px;display:flex;gap:10px;align-items:flex-start">
+        <div style="flex:1">
         <h3 style="margin:0 0 3px;font-size:.95rem">${esc(titulo)}</h3>
         ${nota ? `<p class="sub" style="margin:0">${esc(nota)}</p>` : ''}
+        </div>
+        ${id ? `<div class="fila" style="gap:6px;flex-wrap:nowrap">${acciones || ''}
+          <button class="btn sec mini" data-secmov="${id}" data-paso="-1" title="Subir tarjeta" aria-label="Subir ${esc(titulo)}">▲</button>
+          <button class="btn sec mini" data-secmov="${id}" data-paso="1" title="Bajar tarjeta" aria-label="Bajar ${esc(titulo)}">▼</button></div>` : ''}
       </div>
       <div class="tablabox" style="border:0;border-top:1px solid var(--line);border-radius:0;max-height:none">
         ${tabla}</div>${extra || ''}</div>`;
@@ -4003,6 +4023,20 @@
       }
       pintarSecundarios();
     }
+    $('#secCont').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-secmov],[data-secedit],[data-secfila],[data-secquitar],[data-secagregar],[data-secinicial]');
+      if (!b) return;
+      const S = window.Secundarios, d = b.dataset;
+      if (d.secmov) S.mover(d.secmov, Number(d.paso));
+      else if (d.secedit) editando = editando === d.secedit ? null : d.secedit;
+      else if (d.secfila) S.moverFila(d.secfila, d.f, Number(d.paso));
+      else if (d.secquitar) S.quitarFila(d.secquitar, d.f);
+      else if (d.secagregar) {
+        const err = S.agregarFila(d.secagregar, $('#secNClave').value, $('#secNPor').value, $('#secNEtq').value);
+        if (err) { aviso(err); return; }
+      } else if (d.secinicial) S.restablecerTabla(d.secinicial);
+      pintarSecundarios();
+    });
     $('#btnSecLimpiar').onclick = async () => {
       if (!await preguntar('Limpiar los cálculos',
         '<p>Se borra todo lo escrito en esta pestaña. No afecta inventario, producción ni historial.</p>',
