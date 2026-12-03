@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.81';
+  const VERSION = 'V.2026.82';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1627,8 +1627,8 @@
         ${nota ? `<p class="sub" style="margin:0">${esc(nota)}</p>` : ''}
         </div>
         ${id ? `<div class="fila" style="gap:6px;flex-wrap:nowrap">${acciones || ''}
-          <button class="btn sec mini" data-secmov="${id}" data-paso="-1" title="Subir tarjeta" aria-label="Subir ${esc(titulo)}">▲</button>
-          <button class="btn sec mini" data-secmov="${id}" data-paso="1" title="Bajar tarjeta" aria-label="Bajar ${esc(titulo)}">▼</button></div>` : ''}
+          <button class="btn sec mini" data-secmov="${id}" data-paso="-1" title="Mover antes" aria-label="Mover antes ${esc(titulo)}">▲</button>
+          <button class="btn sec mini" data-secmov="${id}" data-paso="1" title="Mover después" aria-label="Mover después ${esc(titulo)}">▼</button></div>` : ''}
       </div>
       <div class="tablabox" style="border:0;border-top:1px solid var(--line);border-radius:0;max-height:none">
         ${tabla}</div>${extra || ''}</div>`;
