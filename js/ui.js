@@ -1680,8 +1680,81 @@
     const porId = Object.fromEntries(partes.map((h, i) => [S.TABLAS[i].id, h]));
     /* BELCA se mudó a la app Pedidos (pestaña Preparación). */
     void belcaCard;
-    $('#secCont').innerHTML = S.orden().map((id) => porId[id]).filter(Boolean).join('');
+    porId.hd2 = tarjetaHd2();
+    $('#secCont').innerHTML = S.orden().filter((id) => !S.oculta(id)).map((id) => porId[id]).filter(Boolean).join('');
+    const cz5 = $('#cardCz5'); if (cz5) cz5.hidden = S.oculta('cz5');
+    pintarTarjetasSec();
     pintarCz5();
+  }
+
+  /* ---------- Panel «Tarjetas»: cuáles se ven (viaja a la tablet con los parámetros) ---------- */
+  function pintarTarjetasSec() {
+    const box = $('#secTarjPanel'); if (!box) return;
+    const S = window.Secundarios;
+    box.hidden = !ui.secTarj;
+    if (!ui.secTarj) return;
+    box.innerHTML = `<p class="sub" style="margin:10px 0 6px">Marca las tarjetas que quieres ver. Se guarda en los parámetros y se sincroniza con la tablet.</p>
+      <div class="fila" style="gap:14px;flex-wrap:wrap">${S.TARJETAS.map((t) => `<label class="dim" style="display:flex;gap:6px;align-items:center">
+        <input type="checkbox" data-sectarj="${t.id}"${S.oculta(t.id) ? '' : ' checked'}> ${esc(t.nombre)}</label>`).join('')}</div>`;
+  }
+
+  /* ---------- Tarjeta 5HD2 ---------- */
+  function tarjetaHd2() {
+    const H = window.Hd2; if (!H) return '';
+    const fecha = ui.hd2Fecha || D.hoyISO();
+    const R = H.calcular(fecha, () => { if ($('#pSec') && !$('#pSec').hidden) sinMoverse(pintarSecundarios); });
+    const u = R.u, d = R.d;
+    const bol = (n) => (n ? n0(n) : '—');
+    const parr = (n) => (n ? `${n2(Math.round(n / u * 10) / 10)} parr` : '');
+    const inp = (k, lbl, ph, w = 70) => `<input class="inqq${ph != null && (d[k] == null || d[k] === '') ? ' auto' : ''}" inputmode="decimal" enterkeyhint="next" style="width:${w}px"
+      data-h2="${k}" value="${esc(d[k] ?? '')}" placeholder="${ph == null ? '' : esc(ph)}" aria-label="${esc(lbl)}">`;
+    const fuente = (k, lbl) => {
+      const f = R.F[k], escrito = !(d[k] == null || d[k] === '');
+      return `<tr><td class="l clave">− ${esc(lbl)}<span class="mini">${escrito ? 'escrito a mano' : esc(f.de)}</span></td>
+        <td>${inp(k, lbl, f.v == null ? '' : Math.round(f.v))}</td><td class="num dim">${parr(R[k])}</td></tr>`;
+    };
+    const finde = R.w === 0 || R.w === 6;
+    const lj = R.lj, vie = R.vie;
+    const resLJ = lj ? `<b>${lj.bolsas ? n0(lj.bolsas) : '0'}</b> bolsas<span class="mini">${n0(R.teoP)} − ${n0(R.meta)} = ${n0(lj.x)} → ${n0(lj.r)} parr</span>` : '<span class="dim">—</span>';
+    let resV = '<span class="dim">—</span>', detV = '';
+    if (vie) {
+      if (vie.x != null) resV = `<b>${vie.bolsas ? n0(vie.bolsas) : '0'}</b> bolsas<span class="mini">${n0(R.teoP)} − ${vie.dias.map((x) => n0(x.parr)).join(' − ')} = ${n0(vie.x)} → ${n0(vie.r)} parr</span>`;
+      else resV = `<span class="dim">${vie.cargando ? 'calculando…' : 'falta la venta promedio'}</span>`;
+      detV = `<div class="tablabox" style="margin:0 16px 12px"><table>
+        <thead><tr><th class="l">Venta promedio (viernes)</th><th>Bolsas</th><th>Parrillas</th></tr></thead>
+        <tbody>${vie.dias.map((x) => `<tr><td class="l clave">${esc(x.nombre)}<span class="mini">${esc(D.fechaCorta(x.fecha))} · ${x.escrito ? 'escrito a mano' : x.auto ? `prom. ${x.auto.n} semanas, rutas + CEDI` : (vie.cargando ? 'calculando…' : 'sin historial')}</span></td>
+          <td>${inp('v' + x.k, 'Venta ' + x.nombre, x.auto && x.auto.prom != null ? Math.round(x.auto.prom) : '')}</td>
+          <td class="num"><b>${x.parr == null ? '—' : n0(x.parr)}</b></td></tr>`).join('')}</tbody></table>
+        ${vie.error ? `<p class="dim" style="margin:6px 10px">${esc(vie.error)}</p>` : ''}</div>`;
+    }
+    const usar = !finde && R.hayDatos && R.imprimir > 0
+      ? `<button class="btn mini" data-h2usar="${R.imprimir}" title="Poner ${R.imprimir} bolsas en la fila 5HD2 de Impresión de bolsa">Pasar a Impresión de bolsa (${esc(D.fechaCorta(ui.fecha))})</button>` : '';
+    const cuerpo = `<div style="padding:10px 16px 0" class="fila">
+        <label class="dim">Día del cálculo <input type="date" class="inqq" style="width:150px" data-h2f="1" value="${esc(fecha)}" aria-label="Día del cálculo de 5HD2"></label>
+        <span class="dim">${esc(R.dia)} · ${n0(u)} bolsas por parrilla</span></div>
+      ${finde ? `<div class="aviso" style="margin:10px 16px 0"><h4>${esc(R.dia[0].toUpperCase() + R.dia.slice(1))}: no se imprime esta bolsa</h4><p>El 5HD2 se fecha de lunes a viernes.</p></div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;padding:12px 16px">
+        <div class="tablabox"><table><thead><tr><th class="l">Inventario</th><th>Parr</th><th>Bolsas</th><th>Total</th></tr></thead><tbody>
+          <tr><td class="l clave">Cierre</td><td>${inp('cierreP', 'Cierre parrillas', null, 58)}</td><td>${inp('cierreB', 'Cierre bolsas sueltas', null, 58)}</td><td class="num dim">${bol(R.cierre)}</td></tr>
+          <tr><td class="l clave">Emp PM</td><td>${inp('empP', 'Emp PM parrillas', null, 58)}</td><td>${inp('empB', 'Emp PM bolsas sueltas', null, 58)}</td><td class="num dim">${bol(R.emp)}</td></tr>
+        </tbody><tfoot><tr class="totales"><td class="l">TOTAL (OH)</td><td></td><td></td><td class="num"><b>${bol(R.oh)}</b></td></tr></tfoot></table></div>
+        <div class="tablabox"><table><thead><tr><th class="l">Salidas</th><th>Bolsas</th><th></th></tr></thead><tbody>
+          <tr><td class="l clave">OH</td><td class="num"><b>${bol(R.oh)}</b></td><td class="num dim">${parr(R.oh)}</td></tr>
+          ${fuente('am', 'Rutas AM')}${fuente('cedi', 'CEDI')}${fuente('pm', 'Rutas PM')}
+        </tbody></table></div>
+        <div class="tablabox"><table><thead><tr><th class="l">Resultado</th><th></th></tr></thead><tbody>
+          <tr class="totales"><td class="l clave">Teórico cierre<span class="mini">OH − rutas AM − CEDI − rutas PM</span></td>
+            <td class="num"><b>${R.hayDatos ? n0(R.teo) : '—'}</b> bolsas<span class="mini">${R.hayDatos ? n0(R.teoP) + ' parrillas' : ''}</span></td></tr>
+          <tr><td class="l clave">Lun–Jue a imprimir<span class="mini">teórico − <input class="inqq" inputmode="numeric" style="width:52px" data-h2meta="1" value="${esc(R.meta)}" aria-label="Parrillas a restar de lunes a jueves"> parr</span></td>
+            <td class="num">${R.hayDatos ? resLJ : '<span class="dim">—</span>'}</td></tr>
+          <tr><td class="l clave">Vie a imprimir<span class="mini">teórico − venta sáb, lun y mar</span></td>
+            <td class="num">${R.hayDatos ? resV : '<span class="dim">—</span>'}</td></tr>
+        </tbody></table>
+        ${usar ? `<div style="padding:8px 10px">${usar}</div>` : ''}</div>
+      </div>${detV}`;
+    /* Va a lo ancho de las dos columnas: son tres bloques lado a lado. */
+    return tarjetaSec('5HD2', 'Bolsas a fechar para el empaque PM. Teórico a parrillas al entero más cercano; lo que falta, al 5 más cercano y a bolsas.', '', cuerpo, 'hd2', '')
+      .replace('<div class="card" style="', '<div class="card" style="grid-column:1/-1;');
   }
 
   const tarjetaSec = (titulo, nota, tabla, extra, id, acciones) =>
@@ -1695,8 +1768,8 @@
           <button class="btn sec mini" data-secmov="${id}" data-paso="-1" title="Mover antes" aria-label="Mover antes ${esc(titulo)}">▲</button>
           <button class="btn sec mini" data-secmov="${id}" data-paso="1" title="Mover después" aria-label="Mover después ${esc(titulo)}">▼</button></div>` : ''}
       </div>
-      <div class="tablabox" style="border:0;border-top:1px solid var(--line);border-radius:0;max-height:none">
-        ${tabla}</div>${extra || ''}</div>`;
+      ${tabla ? `<div class="tablabox" style="border:0;border-top:1px solid var(--line);border-radius:0;max-height:none">
+        ${tabla}</div>` : '<div style="border-top:1px solid var(--line)"></div>'}${extra || ''}</div>`;
 
   // ================= HISTORIAL =================
   const VISTAS = [
@@ -4067,6 +4140,10 @@
 
     function cambioEnSec(e) {
       const t = e.target;
+      if (t.dataset.sectarj) { window.Secundarios.alternar(t.dataset.sectarj, t.checked); pintarSecundarios(); return; }
+      if (t.dataset.h2f) { ui.hd2Fecha = t.value || null; pintarSecundarios(); return; }
+      if (t.dataset.h2meta) { window.Hd2.ponerMeta(t.value); pintarSecundarios(); return; }
+      if (t.dataset.h2) { window.Hd2.escribir(ui.hd2Fecha || D.hoyISO(), t.dataset.h2, t.value); pintarSecundarios(); return; }
       if (t.dataset.emp === 'dia1') { ui.empDia1 = t.value; pintarEmpaque(); return; }
       if (t.dataset.emp === 'semanas') { const v = Math.round(Number(t.value)); if (v > 0) { empCfg().semanas = v; D.guardarParams(); } pintarEmpaque(); return; }
       if (!t.matches('input.inqq')) return;
@@ -4091,6 +4168,13 @@
       pintarSecundarios();
     }
     $('#pSec').addEventListener('click', (e) => {
+      if (e.target.closest('#btnSecTarj')) { ui.secTarj = !ui.secTarj; pintarTarjetasSec(); return; }
+      const u2 = e.target.closest('[data-h2usar]');
+      if (u2) {
+        window.Bolsa.escribir(ui.fecha, 'manual', 'man:5HD2', u2.dataset.h2usar);
+        try { pintarBolsa(); } catch (_) {}
+        aviso(`5HD2: ${u2.dataset.h2usar} bolsas en Impresión de bolsa del ${D.fechaCorta(ui.fecha)}.`); return;
+      }
       const b = e.target.closest('[data-empusar]'); if (!b) return;
       const S = window.Secundarios, datos = S.leer();
       if (!datos.cz) datos.cz = {};
