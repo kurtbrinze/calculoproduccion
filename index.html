@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script>/* Versión de la app: el Centro de Control la muestra junto al nombre. */(function(){var V='V.2026.84';function m(){try{if(parent!==window)parent.postMessage({tipo:'cc:version',version:V},'*')}catch(_){}}addEventListener('message',function(e){if(e.data&&(e.data.tipo==='cc:pedirVersion'||e.data.tipo==='cc:mostrar'))m()});if(document.readyState==='loading')addEventListener('DOMContentLoaded',m);else m();})();</script>
+<script>/* Versión de la app: el Centro de Control la muestra junto al nombre. */(function(){var V='V.2026.85';function m(){try{if(parent!==window)parent.postMessage({tipo:'cc:version',version:V},'*')}catch(_){}}addEventListener('message',function(e){if(e.data&&(e.data.tipo==='cc:pedirVersion'||e.data.tipo==='cc:mostrar'))m()});if(document.readyState==='loading')addEventListener('DOMContentLoaded',m);else m();})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0D0F12">
@@ -267,10 +267,12 @@
         </div>
         <div class="campo" style="margin-left:auto;align-items:flex-end">
           <label>&nbsp;</label>
-          <button class="btn sec" id="btnSecLimpiar" type="button">Limpiar todo</button></div>
+          <div class="fila" style="gap:8px"><button class="btn sec" id="btnSecTarj" type="button">Tarjetas</button>
+          <button class="btn sec" id="btnSecLimpiar" type="button">Limpiar todo</button></div></div>
       </div>
+      <div id="secTarjPanel" hidden></div>
     </div>
-    <div class="card" style="margin-bottom:14px">
+    <div class="card" style="margin-bottom:14px" id="cardCz5">
       <h3>Conteo de CZ5</h3>
       <p class="sub">
         El CZ5 no se cuenta por clave sino por empaque, y no es un producto del catálogo: en
@@ -422,6 +424,7 @@
 <script src="js/retrato.js"></script>
 <script src="js/retratoprod.js"></script>
 <script src="js/secundarios.js"></script>
+<script src="js/hd2.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/pedidosext.js"></script>
 <script src="js/promcrudos.js"></script>

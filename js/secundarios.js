@@ -53,29 +53,9 @@
         { id: 'S16',   clave: 'S16' },
         { id: 'SR16',  clave: 'SR16' },
         { id: 'LS19B', clave: 'LS19B' },
-        { id: '5HD2',  clave: '5HD2' },
-        { id: '5HD2P', clave: '5HD2', etiqueta: '5HD2 Emp PM' },
       ],
-      /* La suma de las dos presentaciones de 5HD2, que es la que se apunta. */
-      pies: [{ id: 'tot5HD2', t: 'TOTAL 5HD2', de: ['5HD2', '5HD2P'], k: 'total' }],
-      calc: (f, v) => ({ total: r2(num(v.parr) * f.por + num(v.uni)) }),
-    },
-    {
-      id: 's16',
-      nombre: 'S16 total',
-      nota: 'Las dos marcas se escriben arriba, en Especiales y dulces, y acá se suman. '
-        + 'S16 y SR16 van a 12 por parrilla.',
-      cols: [
-        { k: 'clave', t: 'Clave', ancho: 'l' },
-        { k: 'parr', t: 'Parrillas', entra: true },
-        { k: 'uni', t: 'Panes sueltos', entra: true },
-        { k: 'total', t: 'Unidades disponibles', fuerte: true },
-      ],
-      filas: [
-        { id: 'S16',  clave: 'S16',  por: 12, espejo: { tabla: 'esp', fila: 'S16' } },
-        { id: 'SR16', clave: 'SR16', por: 12, espejo: { tabla: 'esp', fila: 'SR16' } },
-      ],
-      pies: [{ id: 'totS16', t: 'Total', de: ['S16', 'SR16'], k: 'total' }],
+      /* El 5HD2 (y su Emp PM) se mudó a su propia tarjeta. */
+      pies: [],
       calc: (f, v) => ({ total: r2(num(v.parr) * f.por + num(v.uni)) }),
     },
     {
@@ -220,18 +200,36 @@
       filas = filas.map((f) => ({ ...f, por: f.auto ? f.por : porDe(f) }));
       return { ...t0, filas, editable: EDITABLES.includes(t0.id) };
     });
-    /* La de S16 suma las dos marcas que se escriben arriba: sólo las que sigan allá. */
-    const esp = out.find((x) => x.id === 'esp'), s16 = out.find((x) => x.id === 's16');
-    if (esp && s16) s16.filas = s16.filas.filter((f) => esp.filas.some((x) => x.id === f.espejo.fila))
-      .map((f) => ({ ...f, por: esp.filas.find((x) => x.id === f.espejo.fila).por }));
+    /* El 5HD2 tiene tarjeta propia: fuera de Especiales y dulces aunque estuviera en lo guardado. */
+    const esp = out.find((x) => x.id === 'esp');
+    if (esp) esp.filas = esp.filas.filter((f) => String(f.clave).toUpperCase() !== '5HD2');
     out.forEach((t) => {
       const t0 = BASE.find((x) => x.id === t.id);
       t.pies = (t0.pies || []).filter((pie) => pie.de === '*' || pie.de.every((id) => t.filas.some((f) => f.id === id)));
     });
     return out;
   }
+  /* Tarjetas que no son tablas de BASE pero se ordenan con ellas. */
+  const PROPIAS = ['hd2'];
+  /* Las que se pueden ocultar (Tarjetas…). El conteo de CZ5 va fijo arriba y no se mueve. */
+  const TARJETAS = [
+    { id: 'cz5', nombre: 'Conteo de CZ5' },
+    { id: 'hd2', nombre: '5HD2' },
+    { id: 'esp', nombre: 'Especiales y dulces' },
+    { id: 'pl1', nombre: 'PL1 (0034)' },
+    { id: 'mg', nombre: 'Magdalenas (0414)' },
+  ];
+  const oculta = (id) => (cfg().ocultas || []).includes(id);
+  function alternar(id, ver) {
+    const o = new Set(cfg().ocultas || []);
+    if (ver) o.delete(id); else o.add(id);
+    cfg().ocultas = [...o]; guardarCfg();
+  }
   function orden() {
-    const ids = BASE.map((t) => t.id), o = (cfg().orden || []).filter((x) => ids.includes(x));
+    const ids = BASE.map((t) => t.id).concat(PROPIAS), o = (cfg().orden || []).filter((x) => ids.includes(x));
+    /* Una tarjeta nueva entra arriba la primera vez, para que se vea. */
+    if (!o.length) return ['hd2'].concat(ids.filter((x) => x !== 'hd2'));
+    if (!o.includes('hd2')) o.unshift('hd2');
     return o.concat(ids.filter((x) => !o.includes(x)));
   }
   function mover(id, paso) {
@@ -361,7 +359,7 @@
   }
 
   window.Secundarios = {
-    get TABLAS() { return tablas(); }, BASE, BELCA, orden, mover, agregarFila, quitarFila, moverFila, restablecerTabla, EDITABLES, leer, grabar, limpiar, escribir, valor, resolver,
+    get TABLAS() { return tablas(); }, BASE, TARJETAS, oculta, alternar, cfg, BELCA, orden, mover, agregarFila, quitarFila, moverFila, restablecerTabla, EDITABLES, leer, grabar, limpiar, escribir, valor, resolver,
     alertaS11T, lecturaS11T, POR_PARRILLA_S11T, TOPE_S11T,
     calcBelca, calcCz, num, r2, PERCHA, CZ3_POR_PERCHA,
   };
