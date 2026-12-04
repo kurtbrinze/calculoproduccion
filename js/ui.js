@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.82';
+  const VERSION = 'V.2026.83';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -692,6 +692,7 @@
         <h4>La venta sale negativa</h4><p>Quedó más de lo que había disponible. Suele ser que
         falte anotar lo que se empacó hoy, o que el conteo de ayer haya quedado corto.</p></div>` : ''}
       ${bloqueCz3Cz5()}`;
+    pintarEmpaque();
   }
 
   /* El CZ3 / CZ5 de perchas va pegado al conteo: es la misma conversación
@@ -709,7 +710,7 @@
         `${n2(cz.prodBolsas)} perchas`,
         cz.manual ? 'escrito a mano' : (cz.prodQQauto ? `del reparto: ${n2(cz.prodQQauto)} QQ` : 'sin reparto ese día')],
       ['CZ5', inCz('cz5Bolsas', 'Perchas de CZ5'), 'perchas', `${n2(cz.cz5Parr)} parrillas`, ''],
-      ['Empacar', inCz('empacar', 'A empacar'), 'perchas', '', ''],
+      ['Empacar', inCz('empacar', 'A empacar'), 'perchas', '', '<span id="empDeDonde">sugerido: calculando…</span>'],
     ];
     return `<h4 class="subrot" style="margin-top:18px">CZ3 / CZ5 (0134)</h4>
       <p class="dim" style="font-size:.84rem;margin:0 2px 10px">
@@ -721,13 +722,77 @@
           <th class="l">Equivale a</th><th class="l">De dónde</th></tr></thead>
         <tbody>${lineas.map(([n, inp, u, eq, de]) => `<tr>
           <td class="l clave">${esc(n)}</td><td>${inp}</td><td class="l dim">${esc(u)}</td>
-          <td class="l dim">${esc(eq)}</td><td class="l dim">${esc(de)}</td></tr>`).join('')}
+          <td class="l dim">${esc(eq)}</td><td class="l dim">${String(de).startsWith('<span id="empDeDonde"') ? de : esc(de)}</td></tr>`).join('')}
         </tbody></table></div>
       <div class="kpis" style="margin-top:12px">
         ${kpi('Total perchas CZ3', n2(cz.total))}
         ${kpi('Quedan tras CZ5', n2(cz.quedan), cz.quedan < 0 ? 'alerta' : '')}
         ${kpi('Libres tras empacar', n2(cz.libres), cz.libres < 0 ? 'alerta' : 'bien')}
-      </div>`;
+      </div>
+      <div id="empSug" style="margin-top:16px"></div>`;
+  }
+
+  /* ---------- Sugerido de empaque de CZ5 ----------
+     Sale del historial de ventas del Centro (bodega + despacho, por día y clave): la venta
+     promedio de los dos días que siguen al día a producir, por día de la semana, en las últimas
+     N semanas (parámetro, 12 por defecto). Menos lo que quedó en el conteo:
+       Máximo   = día 1 + día 2 − OH
+       Promedio = día 1 + 50 % del día 2 − OH
+       Mínimo   = día 1 − OH
+     Unidades ÷ 55 por parrilla (tabla madre) = parrillas; ÷ 12 = perchas, al entero de arriba. */
+  const EMP_CLAVES = { CZ5: 1, '20CZ5': 20 };
+  const empCache = {};
+  function empCfg() { const p = D.estado.params; return (p.empaqueCz5 = p.empaqueCz5 || { semanas: 12 }); }
+  function pintarEmpaque() {
+    const el = $('#empSug'); if (!el) return;
+    const RV = window.RZVentas, S = window.Secundarios;
+    if (!RV) { el.innerHTML = '<p class="dim">El historial de ventas no cargó. Abre la app desde el Centro de Control.</p>'; return; }
+    const cfg = empCfg(), semanas = Math.max(1, Number(cfg.semanas) || 12);
+    const d1 = ui.empDia1 && ui.empDia1 > ui.fecha ? ui.empDia1 : RV.siguienteDia(ui.fecha);
+    const d2 = RV.siguienteDia(d1);
+    const oh = Number(window.Venta.cz5De(ui.fecha).invUni) || 0;
+    let uxp = 55; try { uxp = (window.RZRend && window.RZRend.bxp('CZ5')) || 55; } catch (_) {}
+    const llave = [ui.fecha, d1, semanas].join('|');
+    const dibujar = (r) => {
+      const [a, b] = r;
+      const dia = (x) => (x.prom == null ? null : Math.round(x.prom));
+      const v1 = dia(a), v2 = dia(b);
+      const rangos = v1 == null ? [] : [
+        ['Máximo', 'mañana + siguiente − OH', v1 + (v2 || 0) - oh],
+        ['Promedio', 'mañana + 50 % del siguiente − OH', v1 + Math.round((v2 || 0) / 2) - oh],
+        ['Mínimo', 'mañana − OH', v1 - oh],
+      ].map(([n, f, u]) => ({ n, f, u, parr: u > 0 ? u / uxp : 0, perchas: u > 0 ? Math.ceil(u / uxp / S.PERCHA) : 0 }));
+      const prom = rangos.find((x) => x.n === 'Promedio');
+      const dd = $('#empDeDonde');
+      if (dd) dd.innerHTML = prom ? `sugerido: <b>${n0(prom.perchas)}</b> perchas <button class="btn sec mini" data-empusar="${prom.perchas}" title="Poner ${prom.perchas} perchas en Empacar">Usar</button>` : 'sin historial de ventas';
+      const nom = (f) => D.fechaCorta ? D.fechaCorta(f) : f;
+      const st = RV.estado();
+      el.innerHTML = `<h4 class="subrot">Sugerido de empaque CZ5</h4>
+        <p class="dim" style="font-size:.84rem;margin:0 2px 10px">Venta promedio de CZ5 (bodega + despacho, con 20CZ5 × 20) del mismo día de la semana en las últimas semanas, menos lo que quedó en el conteo. ${uxp} por parrilla y ${S.PERCHA} parrillas por percha.${st.nube === 'sin-clave' ? ' <b>Este equipo no tiene la clave de la nube</b>: ponla en Pedidos › Ajustes.' : st.nube === 'error' ? ' <b>Sin conexión a la nube</b>; se usa lo guardado en este equipo.' : ''}</p>
+        <div class="fila" style="gap:12px;margin-bottom:10px;flex-wrap:wrap">
+          <label class="dim">Mañana <input type="date" class="inqq" style="width:150px" data-emp="dia1" value="${esc(d1)}" aria-label="Primer día a cubrir"></label>
+          <label class="dim">Semanas <input class="inqq" inputmode="numeric" style="width:70px" data-emp="semanas" value="${esc(semanas)}" aria-label="Semanas del promedio"></label>
+        </div>
+        <div class="lcols">
+          <div class="tablabox"><table>
+            <thead><tr><th class="l">Día</th><th>Venta promedio</th><th>Días usados</th></tr></thead>
+            <tbody>
+              <tr><td class="l clave">Mañana<span class="mini">${esc(nom(d1))}</span></td><td class="num"><b>${v1 == null ? '—' : n0(v1)}</b></td><td class="num dim">${a.n}</td></tr>
+              <tr><td class="l clave">Siguiente<span class="mini">${esc(nom(d2))}</span></td><td class="num"><b>${v2 == null ? '—' : n0(v2)}</b></td><td class="num dim">${b.n}</td></tr>
+              <tr><td class="l clave">OH<span class="mini">quedó en el conteo</span></td><td class="num">${oh ? n0(oh) : '—'}</td><td></td></tr>
+            </tbody></table></div>
+          <div class="tablabox"><table>
+            <thead><tr><th class="l">A empacar</th><th>Unidades</th><th>Parrillas</th><th>Perchas</th></tr></thead>
+            <tbody>${rangos.length ? rangos.map((x) => `<tr${x.n === 'Promedio' ? ' class="totales"' : ''}><td class="l clave">${esc(x.n)}<span class="mini">${esc(x.f)}</span></td>
+              <td class="num">${x.u > 0 ? n0(x.u) : '<span class="dim">no hace falta</span>'}</td><td class="num">${x.u > 0 ? n2(x.parr) : ''}</td><td class="num"><b>${x.u > 0 ? n0(x.perchas) : '0'}</b></td></tr>`).join('')
+              : '<tr><td class="l dim" colspan="4">Sin historial de ventas para esos días.</td></tr>'}</tbody></table></div>
+        </div>`;
+    };
+    if (empCache[llave]) { dibujar(empCache[llave]); return; }
+    el.innerHTML = '<h4 class="subrot">Sugerido de empaque CZ5</h4><p class="dim">Calculando con el historial de ventas…</p>';
+    Promise.all([d1, d2].map((f) => RV.promedioDia({ claves: EMP_CLAVES, fecha: f, semanas, antesDe: ui.fecha })))
+      .then((r) => { empCache[llave] = r; if ($('#empSug')) dibujar(r); })
+      .catch((e) => { el.innerHTML = `<p class="dim">No se pudo leer el historial de ventas: ${esc(e.message || e)}</p>`; });
   }
 
   /** Mete en el día lo que vino de la foto o del Excel del inventario. */
@@ -4002,6 +4067,8 @@
 
     function cambioEnSec(e) {
       const t = e.target;
+      if (t.dataset.emp === 'dia1') { ui.empDia1 = t.value; pintarEmpaque(); return; }
+      if (t.dataset.emp === 'semanas') { const v = Math.round(Number(t.value)); if (v > 0) { empCfg().semanas = v; D.guardarParams(); } pintarEmpaque(); return; }
       if (!t.matches('input.inqq')) return;
       const S = window.Secundarios, d = t.dataset;
       /* El conteo de CZ5 comparte tarjeta pero no hoja: lo suyo se guarda en
@@ -4023,6 +4090,13 @@
       }
       pintarSecundarios();
     }
+    $('#pSec').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-empusar]'); if (!b) return;
+      const S = window.Secundarios, datos = S.leer();
+      if (!datos.cz) datos.cz = {};
+      datos.cz.empacar = String(b.dataset.empusar); S.grabar(datos);
+      pintarSecundarios(); aviso(`Empacar: ${b.dataset.empusar} perchas.`);
+    });
     $('#secCont').addEventListener('click', (e) => {
       const b = e.target.closest('[data-secmov],[data-secedit],[data-secfila],[data-secquitar],[data-secagregar],[data-secinicial]');
       if (!b) return;
