@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.83';
+  const VERSION = 'V.2026.84';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1344,7 +1344,7 @@
       <div class="lcuerpo rescuerpo">
         <div class="card rescard">
           <div class="fila" style="align-items:center">
-            <button class="btn mini" type="button" id="trImg">Imagen para WhatsApp</button>
+            <button class="btn mini" type="button" id="trImg">Compartir imagen</button>
             <span class="dim" style="font-size:.84rem" id="trNota"></span>
           </div>
         </div>
