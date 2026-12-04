@@ -58,6 +58,7 @@
     });
     const ch = lsJ('rz.cedi.hoy'), cp = lsJ('rz.cedi.promDow');
     if (ch && ch.calc === fecha) out.cedi = { v: num((ch.items || {})[CLAVE]), de: 'cálculo de hoy' };
+    else if (cp && cp.dias && cp.dias[fecha]) out.cedi = { v: num(cp.dias[fecha][CLAVE]), de: 'envíos cerrados ese día' };
     else {
       const x = cp && cp.dow && cp.dow[w];
       out.cedi = x ? { v: num((x.items || {})[CLAVE]), de: `prom. ${x.n} ${DIAS[w]}`, prom: true } : { v: null, de: 'sin cálculo ni promedio' };
