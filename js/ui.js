@@ -4167,6 +4167,11 @@
       }
       pintarSecundarios();
     }
+    /* Rutas y CEDI dejan sus datos en este mismo sitio: si cambian con la pestaña abierta, se repinta. */
+    window.addEventListener('storage', (e) => {
+      if (!/^rz\.(rutas|cedi)\./.test(e.key || '')) return;
+      clearTimeout(window.__hd2t); window.__hd2t = setTimeout(() => { if ($('#pSec') && !$('#pSec').hidden) sinMoverse(pintarSecundarios); }, 300);
+    });
     $('#pSec').addEventListener('click', (e) => {
       if (e.target.closest('#btnSecTarj')) { ui.secTarj = !ui.secTarj; pintarTarjetasSec(); return; }
       const u2 = e.target.closest('[data-h2usar]');
