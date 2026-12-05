@@ -488,6 +488,8 @@ body.temp-fija .wrap{max-width:none;margin-left:0;margin-right:424px}
 .tf-tb td.fuera b{text-decoration:line-through;color:var(--muted)}
 .tf-tb tr.tf-chk td{font-size:.72rem;color:var(--muted);border-bottom:0}
 .tf-tb tr.tf-chk input{width:16px;height:16px}
+.tf-total{border:1px solid var(--line-2);border-radius:10px;padding:8px 8px 4px;background:color-mix(in srgb,var(--rz-tx,#F3F4F6) 4%,transparent)}
+.tf-tb b.dim{color:var(--muted);font-weight:400}
 .tf-nota{font-size:.72rem;color:var(--muted);margin-top:6px}
 .tfbtn{position:fixed;right:18px;bottom:calc(146px + env(safe-area-inset-bottom));z-index:25;width:52px;height:52px;padding:0;border-radius:50%;font-size:1.3rem;box-shadow:0 8px 22px rgba(0,0,0,.45)}
 .tfbtn[hidden]{display:none}

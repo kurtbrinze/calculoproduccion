@@ -84,19 +84,48 @@
   const ponEst = (o) => pon(EST, Object.assign(est(), o));
   let caja = null, boton = null;
 
+  /* Todas las temporadas vigentes y todas sus claves (con programa propio o calculadas), con lo que hay que
+     producir (QQ) y lo que se carga cada día. Con más de una cadena, primero el total de todas. */
   function datosVentana(fecha) {
     const T = window.RZTemp; if (!T) return null;
-    const dias = [0, 1, 2, 3].map((k) => T.sumar(fecha, k));
-    const porT = {};
-    dias.forEach((f) => T.extraDia(f).forEach((x) => {
-      const t = porT[x.id] || (porT[x.id] = { id: x.id, nombre: x.nombre, claves: {}, incl: {} });
-      t.claves[x.clave] = t.claves[x.clave] || { programada: x.programada, q: {} };
-      t.claves[x.clave].q[f] = { qq: x.qq, uni: x.uni };
-    }));
-    Object.values(porT).forEach((t) => { const tt = T.porId(t.id); dias.forEach((f) => { t.incl[f] = T.incluida(tt, f); }); });
-    // Lo que se carga esos días (para tener a la vista hacia dónde va).
-    const cargas = {}; dias.forEach((f) => { T.cargasDia(f).forEach((c) => { (cargas[c.id] = cargas[c.id] || {})[f] = c.rutas.reduce((a, r) => a + Object.values(r.q).reduce((x, y) => x + y, 0), 0); }); });
-    return { dias, temporadas: Object.values(porT), cargas };
+    const dias = [0, 1, 2, 3].map((k) => T.sumar(fecha, k)), fin = dias[3];
+    const temps = T.lista().filter((t) => {
+      if (t.activa === false || !(t.claves || []).length) return false;
+      const r = T.rango(t); return r && r.hasta >= fecha && T.sumar(r.desde, -21) <= fin;
+    }).map((t) => {
+      const claves = {};
+      t.claves.forEach((c) => {
+        const prod = T.prodDe(t, c), dem = T.demanda(t, c), u = T.uxq(t, c);
+        claves[c] = { programada: T.esProgramada(t, c), q: {} };
+        dias.forEach((f) => { claves[c].q[f] = { qq: +prod[f] || 0, uni: Math.round((+prod[f] || 0) * u), carga: dem[f] || 0 }; });
+      });
+      const incl = {}; dias.forEach((f) => { incl[f] = T.incluida(t, f); });
+      return { id: t.id, nombre: t.cadena ? t.cadena + ' · ' + t.nombre : t.nombre, claves, incl };
+    });
+    let total = null;
+    if (temps.length > 1) {
+      const claves = {};
+      temps.forEach((t) => Object.entries(t.claves).forEach(([c, x]) => {
+        const k = claves[c] || (claves[c] = { programada: false, q: {} });
+        k.programada = k.programada || x.programada;
+        dias.forEach((f) => {
+          const a = k.q[f] || (k.q[f] = { qq: 0, uni: 0, carga: 0, qqCalc: 0 });
+          a.qq += x.q[f].qq; a.uni += x.q[f].uni; a.carga += x.q[f].carga; if (t.incl[f]) a.qqCalc += x.q[f].qq;
+        });
+      }));
+      total = { nombre: 'Total ' + temps.length + ' cadenas', claves };
+    }
+    return { dias, temporadas: temps, total };
+  }
+
+  function tablaTemp(t, D, dia, esTotal) {
+    const cs = Object.keys(t.claves);
+    const celda = (v, i, fuera) => `<td class="${i === 0 ? 'hoy' : ''}${fuera ? ' fuera' : ''}">${v.qq ? `<b>${n(v.qq)}</b>` : '<b class="dim">—</b>'}${v.carga ? `<small>carga ${n(v.carga, 0)}</small>` : ''}${esTotal && v.qq && Math.abs(v.qqCalc - v.qq) > 1e-9 ? `<small>al cálculo ${n(v.qqCalc)}</small>` : ''}</td>`;
+    return `<div class="tf-temp${esTotal ? ' tf-total' : ''}"><div class="tf-nom">${esc(t.nombre)}</div>
+      <table class="tf-tb" data-sin-flechas><thead><tr><th>QQ</th>${D.dias.map((f, i) => `<th class="${i === 0 ? 'hoy' : ''}">${i === 0 ? 'Producir' : ''}<br>${dia(f)}</th>`).join('')}</tr></thead><tbody>
+      ${cs.map((c) => `<tr><td class="cl">${esc(c)}${t.claves[c].programada ? '' : '<span title="Sin programa propio: se calcula de la carga del día siguiente"> ·</span>'}</td>${D.dias.map((f, i) => celda(t.claves[c].q[f], i, !esTotal && !t.incl[f])).join('')}</tr>`).join('')}
+      ${esTotal ? '' : `<tr class="tf-chk"><td title="Que este día sume al cálculo de producción">Al cálculo</td>${D.dias.map((f, i) => `<td class="${i === 0 ? 'hoy' : ''}"><input type="checkbox" data-tid="${t.id}" data-f="${f}"${t.incl[f] ? ' checked' : ''} aria-label="Incluir ${esc(t.nombre)} del ${f} en el cálculo"></td>`).join('')}</tr>`}
+      </tbody></table></div>`;
   }
 
   function pintar() {
@@ -117,15 +146,11 @@
     else { const p = lee('panprod_tempPos', null); if (p && !caja.style.left) { caja.style.left = p.x + 'px'; caja.style.top = p.y + 'px'; } }
     if (!ver) return;
     const dia = (f) => { const d = new Date(f + 'T12:00:00'); return T.DIAS[d.getDay()].slice(0, 3) + ' ' + String(d.getDate()).padStart(2, '0'); };
-    caja.querySelector('.tf-cuerpo').innerHTML = D.temporadas.map((t) => {
-      const cs = Object.keys(t.claves);
-      return `<div class="tf-temp"><div class="tf-nom">${esc(t.nombre)}</div>
-        <table class="tf-tb"><thead><tr><th>QQ</th>${D.dias.map((f, i) => `<th class="${i === 0 ? 'hoy' : ''}">${i === 0 ? 'Producir' : ''}<br>${dia(f)}</th>`).join('')}</tr></thead><tbody>
-        ${cs.map((c) => `<tr><td class="cl">${esc(c)}${t.claves[c].programada ? '' : '<span title="Calculada de la carga del día siguiente"> ·</span>'}</td>${D.dias.map((f, i) => { const v = t.claves[c].q[f]; return `<td class="${i === 0 ? 'hoy' : ''}${t.incl[f] ? '' : ' fuera'}">${v ? `<b>${n(v.qq)}</b><small>${n(v.uni, 0)} u</small>` : '<span class="dim">—</span>'}</td>`; }).join('')}</tr>`).join('')}
-        <tr class="tf-chk"><td title="Que este día sume al cálculo de producción">Al cálculo</td>${D.dias.map((f, i) => `<td class="${i === 0 ? 'hoy' : ''}"><input type="checkbox" data-tid="${t.id}" data-f="${f}"${t.incl[f] ? ' checked' : ''} aria-label="Incluir ${esc(t.nombre)} del ${f} en el cálculo"></td>`).join('')}</tr>
-        </tbody></table>
-        ${D.cargas[t.id] ? `<div class="tf-nota">Cargas: ${D.dias.filter((f) => D.cargas[t.id][f]).map((f) => dia(f) + ' ' + n(D.cargas[t.id][f], 0) + ' u').join(' · ')}</div>` : ''}</div>`;
-    }).join('') + '<div class="tf-nota">Con el cheque, los QQ del día a producir se suman al sugerido de la clave. Programa en Centro de Control › Temporadas.</div>';
+    const cuerpo = caja.querySelector('.tf-cuerpo'), y = cuerpo.parentElement.scrollTop;
+    cuerpo.innerHTML = (D.total ? tablaTemp(D.total, D, dia, true) : '')
+      + D.temporadas.map((t) => tablaTemp(t, D, dia, false)).join('')
+      + '<div class="tf-nota">QQ a producir cada día y, debajo, lo que se carga. «·» = clave sin programa propio (se produce la carga del día siguiente). Con el cheque, los QQ del día a producir se suman al sugerido. Programa en Centro de Control › Temporadas.</div>';
+    cuerpo.parentElement.scrollTop = y;
     caja.querySelectorAll('[data-tid]').forEach((i) => { i.onchange = () => { T.setIncluir(i.dataset.tid, i.dataset.f, i.checked); if (U) U.repintar(); pintar(); }; });
     caja.querySelector('.tf-fijar').textContent = e.fija ? 'Soltar' : 'Fijar a la derecha';
     acomodarCalc();
