@@ -299,10 +299,17 @@
     let sugeridoQQ = alMultiploArriba(sugeridoQQcrudo, mult);
     if (mult > 0 && sugeridoQQcrudo < mult / 2) sugeridoQQ = 0;   // menos de medio lote no se arranca
 
+    /* Temporada (app Temporadas del Centro): lo programado para el pedido especial se suma encima de la
+       producción normal, si en la tarjeta de temporada está marcado que entre al cálculo. Ese producto
+       se aparta para el pedido, así que no cuenta para el teórico ni la cobertura de la venta normal. */
+    const tempQQ = raiz.RZTemp ? redondea(raiz.RZTemp.extraQQ(fecha, clave), 2) : 0;
+    const sugeridoNormalQQ = sugeridoQQ;
+    if (tempQQ > 0) sugeridoQQ = redondea(sugeridoQQ + tempQQ, 2);
+
     // decisión ya capturada
     const asign = reg.turnos[clave] || {};
     const decididoQQ = redondea(Object.values(asign).reduce((a, b) => a + (Number(b) || 0), 0), 2);
-    const decididoB = decididoQQ * rend;
+    const decididoB = Math.max(0, decididoQQ - tempQQ) * rend;
     const ventaManana = nivelado ? demNiv(D.sumarDias(fecha, 1))
       : demandaDe(estado, params, clave, D.sumarDias(fecha, 1), hoyReal);
     const teoricoManana = teoricoHoy + decididoB - ventaManana;
@@ -310,11 +317,11 @@
 
     /* Si hace falta producto pero un solo lote se pasaría de largo, no es un
        faltante que la app deba resolver: se avisa aparte para decidirlo a mano. */
-    const bajoLote = sugeridoQQ === 0 && necesidad > 0 && mult > 0 && sugeridoQQcrudo < mult / 2;
+    const bajoLote = sugeridoNormalQQ === 0 && necesidad > 0 && mult > 0 && sugeridoQQcrudo < mult / 2;
 
     /* Lo que de verdad va a quedar para el pedido, con lo decidido o, si
        todavía no se reparte, con lo sugerido. */
-    const cubreB = teoricoHoy + (decididoQQ > 0 ? decididoB : sugeridoQQ * rend);
+    const cubreB = teoricoHoy + (decididoQQ > 0 ? decididoB : sugeridoNormalQQ * rend);
     /* En nivelada los pedidos se cubren repartidos en varias corridas: lo de
        hoy solo no tiene por qué alcanzarlos. */
     const faltaPedido = !nivelado && pedidoBolsas > 0 ? Math.max(0, pedidoBolsas - cubreB) : 0;
@@ -346,7 +353,7 @@
       pedUrgentes, faltaPedido, anticipacion: anticipacionDe(params, clave),
       necesidad, topeVida, cobMax, vidaUtil: vu, minDespacho, colchon,
       objetivoDias: nDias + colchon, nivelado, nivelDia,
-      sugeridoB, sugeridoQQcrudo, sugeridoQQ,
+      sugeridoB, sugeridoQQcrudo, sugeridoQQ, tempQQ, sugeridoNormalQQ,
       asign, decididoQQ, decididoB, bajoLote,
       ventaManana, teoricoManana, cobertura, alerta,
     };

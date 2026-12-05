@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.84';
+  const VERSION = 'V.2026.88';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -112,6 +112,7 @@
   }
 
   function pintarProduccion() {
+    try { window.dispatchEvent(new CustomEvent('prod-pinta', { detail: { fecha: ui.fecha } })); } catch (_) {}
     const t = calc();
     const r = reg();
     $('#inFecha').value = ui.fecha;
@@ -441,7 +442,8 @@
       <td class="num">${n0(f.teoricoHoy)}</td>
       <td class="num sug ${sugCabe ? '' : 'cero'}">${sugCabe ? n2(sugCabe) : '—'}
         ${sugCabe < f.sugeridoQQ - 1e-9
-          ? `<span class="mini">de ${n2(f.sugeridoQQ)} que hacen falta</span>` : ''}</td>
+          ? `<span class="mini">de ${n2(f.sugeridoQQ)} que hacen falta</span>` : ''}
+        ${f.tempQQ > 0 ? `<span class="mini" title="Programa de temporada (app Temporadas), se suma a la producción normal">incluye ${n2(f.tempQQ)} de temporada</span>` : ''}</td>
       ${inputs}
       <td class="num"><b>${dec ? n2(dec) : '—'}</b>${otras}</td>
       <td class="num bolsas">${dec ? n0(dec * f.rend) : '—'}</td>
@@ -518,6 +520,7 @@
           ${li('Necesidad', n0(f.necesidad) + ' b')}
           ${f.nivelado ? li('Nivel diario', n0(f.nivelDia) + ' b')
             : li(`Tope por vida útil (${p.cobMax} d)`, n0(f.topeVida) + ' b')}
+          ${f.tempQQ > 0 ? li('Sugerido normal', n2(f.sugeridoNormalQQ) + ' QQ', '') + li('+ Temporada (pedido especial)', n2(f.tempQQ) + ' QQ', '') : ''}
           ${li('<b>Sugerido</b>', '<b>' + n2(f.sugeridoQQ) + ' QQ</b>', '')}
           ${li('Decidido', n2(f.decididoQQ) + ' QQ', '')}
           ${li('<b>Teórico PM mañana</b>', `<b class="${f.teoricoManana < 0 ? 'neg' : ''}">${n0(f.teoricoManana)} b</b>`)}
@@ -3734,6 +3737,9 @@
        de corrido sin tener que apuntarle a los botones. */
     document.addEventListener('keydown', (e) => {
       if (!calcAbierta()) return;
+      /* La calculadora ahora flota sin tapar la pantalla: si se está escribiendo en una casilla,
+         el teclado es de la casilla. */
+      if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable]') && !e.target.closest('#calc')) return;
       const k = e.key;
       if (k === 'Escape') { calcCerrar(); return; }
       let t = null;
@@ -4830,6 +4836,7 @@
   // ---------- arranque ----------
   function iniciar() {
     $('#badgeVer').textContent = VERSION;
+    window.ProdUI = { fecha: () => ui.fecha, tab: () => ui.tab, repintar: () => { if (ui.tab === 'prod') pintarProduccion(); } };
     enlazar(); instalacion(); autodetectarLector(); arrancarSync(); vigilarFoco(); escucharCentro(); vigilarPedidosExt();
     let t = 'prod';
     try { t = localStorage.getItem('panprod_tab') || 'prod'; } catch (_) {}
