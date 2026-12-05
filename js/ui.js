@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.91';
+  const VERSION = 'V.2026.92';
+  const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -769,6 +770,8 @@
       const dd = $('#empDeDonde');
       if (dd) dd.innerHTML = prom ? `sugerido: <b>${n0(prom.perchas)}</b> perchas <button class="btn sec mini" data-empusar="${prom.perchas}" title="Poner ${prom.perchas} perchas en Empacar">Usar</button>` : 'sin historial de ventas';
       const nom = (f) => D.fechaCorta ? D.fechaCorta(f) : f;
+      /* Venta en QQ: 1,550 unidades por QQ, al 0.5 más cercano. */
+      const aQQ = (u) => { const q = Math.round((u / CZ5_UXQ) * 2) / 2; return q.toLocaleString('es-GT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
       const st = RV.estado();
       el.innerHTML = `<h4 class="subrot">Sugerido de empaque CZ5</h4>
         <p class="dim" style="font-size:.84rem;margin:0 2px 10px">Venta promedio de CZ5 (bodega + despacho, con 20CZ5 × 20) del mismo día de la semana en las últimas semanas, menos lo que quedó en el conteo. ${uxp} por parrilla y ${S.PERCHA} parrillas por percha.${st.nube === 'sin-clave' ? ' <b>Este equipo no tiene la clave de la nube</b>: ponla en Pedidos › Ajustes.' : st.nube === 'error' ? ' <b>Sin conexión a la nube</b>; se usa lo guardado en este equipo.' : ''}</p>
@@ -778,11 +781,11 @@
         </div>
         <div class="lcols">
           <div class="tablabox"><table>
-            <thead><tr><th class="l">Día</th><th>Venta promedio</th><th>Días usados</th></tr></thead>
+            <thead><tr><th class="l">Día</th><th>Venta promedio</th><th title="Unidades ÷ ${CZ5_UXQ} por QQ, al medio quintal más cercano">QQ</th></tr></thead>
             <tbody>
-              <tr><td class="l clave">Mañana<span class="mini">${esc(nom(d1))}</span></td><td class="num"><b>${v1 == null ? '—' : n0(v1)}</b></td><td class="num dim">${a.n}</td></tr>
-              <tr><td class="l clave">Siguiente<span class="mini">${esc(nom(d2))}</span></td><td class="num"><b>${v2 == null ? '—' : n0(v2)}</b></td><td class="num dim">${b.n}</td></tr>
-              <tr><td class="l clave">OH<span class="mini">quedó en el conteo</span></td><td class="num">${oh ? n0(oh) : '—'}</td><td></td></tr>
+              <tr><td class="l clave">Mañana<span class="mini">${esc(nom(d1))} · ${a.n} días</span></td><td class="num"><b>${v1 == null ? '—' : n0(v1)}</b></td><td class="num"><b>${v1 == null ? '—' : aQQ(v1)}</b></td></tr>
+              <tr><td class="l clave">Siguiente<span class="mini">${esc(nom(d2))} · ${b.n} días</span></td><td class="num"><b>${v2 == null ? '—' : n0(v2)}</b></td><td class="num"><b>${v2 == null ? '—' : aQQ(v2)}</b></td></tr>
+              <tr><td class="l clave">OH<span class="mini">quedó en el conteo</span></td><td class="num">${oh ? n0(oh) : '—'}</td><td class="num">${oh ? aQQ(oh) : '—'}</td></tr>
             </tbody></table></div>
           <div class="tablabox"><table>
             <thead><tr><th class="l">A empacar</th><th>Unidades</th><th>Parrillas</th><th>Perchas</th></tr></thead>
