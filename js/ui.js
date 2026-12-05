@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.88';
+  const VERSION = 'V.2026.89';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -3098,8 +3098,18 @@
     }).join('');
   }
 
-  const camposDe = (tabla) => [...tabla.querySelectorAll('input.inqq:not([disabled])')]
-    .filter((x) => x.offsetParent !== null);
+  /* Casillas donde se escribe: las de QQ y cualquier otra de texto o número dentro de una tabla
+     (inventario, bolsa, cálculos, pedidos…). Los cheques, fechas y botones no cuentan. */
+  const esCampo = (x) => x && x.matches && x.matches('input') && !x.disabled && !x.readOnly
+    && !/^(checkbox|radio|button|submit|file|date|time|color|range)$/i.test(x.type) && !!x.closest('td');
+  const camposDe = (tabla) => [...tabla.querySelectorAll('input')]
+    .filter((x) => esCampo(x) && x.closest('table') === tabla && x.offsetParent !== null);
+  /** El de la izquierda o derecha en la misma fila. */
+  function vecinoFila(el, paso) {
+    const fila = el.closest('tr'); if (!fila) return null;
+    const ins = [...fila.querySelectorAll('input')].filter((x) => esCampo(x) && x.offsetParent !== null);
+    return ins[ins.indexOf(el) + paso] || null;
+  }
 
   /** El de al lado en el orden de la tabla, dando la vuelta. */
   function vecinoOrden(tabla, el, paso) {
@@ -3153,14 +3163,16 @@
     const idTabla = tabla && tabla.closest('[id]') ? tabla.closest('[id]').id : '';
     setTimeout(() => {
       let n = null;
-      if (firma) {
-        const dentro = idTabla ? document.getElementById(idTabla) : panel;
-        n = (dentro || panel).querySelector('input.inqq' + firma);
-      }
-      if (!n && tabla && tabla.isConnected && fila >= 0 && col >= 0) {
-        const f = tabla.rows[fila];
+      const dentro = (idTabla ? document.getElementById(idTabla) : panel) || panel;
+      if (firma) n = dentro.querySelector((destino.matches('input.inqq') ? 'input.inqq' : 'input') + firma);
+      if (!n) { const sel = selectorDe(destino); if (sel) { try { n = dentro.querySelector(sel); } catch (_) {} } }
+      if (!n && destino.isConnected) n = destino;
+      if (!n && idTabla && fila >= 0 && col >= 0) {
+        const t2 = document.getElementById(idTabla);
+        const t3 = t2 && (t2.tagName === 'TABLE' ? t2 : t2.querySelector('table'));
+        const f = t3 && t3.rows[fila];
         const c = f && f.cells[col];
-        n = c && c.querySelector('input.inqq');
+        n = c && [...c.querySelectorAll('input')].find(esCampo);
       }
       if (n) { n.focus(); if (n.select) n.select(); }
     }, 0);
@@ -3168,7 +3180,8 @@
 
   document.addEventListener('keydown', (e) => {
     const el = e.target;
-    if (!el || !el.matches || !el.matches('input.inqq')) return;
+    if (!esCampo(el) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (el.closest('#calc,.tflot')) return;
     if (e.key === 'Escape') { el.blur(); return; }
     const tabla = el.closest('table');
     if (!tabla) return;
@@ -3176,8 +3189,28 @@
     if (e.key === 'Enter') destino = vecinoColumna(tabla, el, e.shiftKey ? -1 : 1);
     else if (e.key === 'ArrowDown') destino = vecinoColumna(tabla, el, 1);
     else if (e.key === 'ArrowUp') destino = vecinoColumna(tabla, el, -1);
-    else if (e.key === 'Tab') destino = vecinoOrden(tabla, el, e.shiftKey ? -1 : 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      /* ← → mueven de casilla cuando el cursor ya está al principio o al final (o todo seleccionado);
+         si no, mueven el cursor dentro del número, como siempre. */
+      let a = null, b = null; const largo = String(el.value).length;
+      try { a = el.selectionStart; b = el.selectionEnd; } catch (_) {}
+      const libre = a == null || (a === 0 && b === largo);
+      if (e.key === 'ArrowRight' && (libre || b === largo)) destino = vecinoFila(el, 1);
+      else if (e.key === 'ArrowLeft' && (libre || a === 0)) destino = vecinoFila(el, -1);
+      else return;
+      if (!destino) return;
+    }
+    else if (e.key === 'Tab' && el.matches('input.inqq')) destino = vecinoOrden(tabla, el, e.shiftKey ? -1 : 1);
     else return;
+    /* Se acabó la tabla (p. ej. las tarjetas de Cálculos, una tabla por tarjeta): sigue en la casilla
+       de la tabla siguiente o anterior de la misma pestaña. */
+    if (!destino && /^(Enter|ArrowDown|ArrowUp)$/.test(e.key)) {
+      const paso = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1;
+      const panel = el.closest('.panel') || document;
+      const todos = [...panel.querySelectorAll('td input')].filter((x) => esCampo(x) && x.offsetParent !== null);
+      const i = todos.indexOf(el);
+      for (let k = i + paso; k >= 0 && k < todos.length; k += paso) { if (todos[k].closest('table') !== tabla) { destino = todos[k]; break; } }
+    }
     e.preventDefault();
     if (!destino || destino === el) return;
     el.blur();
