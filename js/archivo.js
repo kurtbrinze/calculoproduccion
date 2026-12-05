@@ -132,6 +132,8 @@
     [/^Hx_Prod_x_Turno_/i,      'Hx Prod x Turno'],
     [/^Hx_Prod_/i,              'Hx Prod'],
     [/^Hx_Inv_/i,               'Hx Inv'],
+    /* La hoja del inventario leída (2026_12_04_Inventario.xlsx) va con el historial de inventario. */
+    [/_Inventario\.xlsx$/i,     'Hx Inv'],
     [/^Detalle_/i,              'Detalle'],
     [/^Historial_Produccion_/i, 'Historial Produccion'],
     [/^Pedidos_/i,              'Pedidos'],
