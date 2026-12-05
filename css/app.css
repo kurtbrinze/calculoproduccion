@@ -231,6 +231,7 @@ tr.detalle td{background:#0E1621;padding:0;border-bottom:2px solid var(--line-2)
 /* ---------- avisos ---------- */
 .aviso{border-left:3px solid var(--accent-2);background:var(--info-soft);border-radius:var(--r-sm);padding:11px 14px;margin:0 0 12px}
 .aviso.warn{border-left-color:var(--warn);background:var(--warn-soft)}
+.aviso.ok{border-left-color:var(--ok,#00d98a);background:color-mix(in srgb,var(--ok,#00d98a) 10%,transparent)}
 .aviso.err{border-left-color:var(--danger);background:var(--danger-soft)}
 .aviso h4{margin:0 0 3px;font-size:.92rem}
 .aviso p,.aviso ul{margin:0;color:var(--ink-2);font-size:.9rem}

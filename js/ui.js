@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.90';
+  const VERSION = 'V.2026.91';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -828,12 +828,17 @@
     const { porClave, sin } = PC.calcular(prom, madres);
     const claves = D.productos().filter((p) => porClave[p.clave]);
     const nuevo = aplicado === prom._u;
+    const inf = PC.guardado().aplicadoInfo;
+    const banner = inf && inf.cuando ? (inf.deshecho
+      ? `<div class="aviso warn" style="margin:8px 0"><b>Se deshizo</b> el promedio aplicado el ${esc(new Date(inf.cuando).toLocaleString('es-GT'))}. Están los promedios de antes; puedes volver a aplicarlo con el botón.</div>`
+      : `<div class="aviso ok" style="margin:8px 0"><b>Promedio aplicado${inf.auto ? ' automáticamente' : ''}</b> el ${esc(new Date(inf.cuando).toLocaleString('es-GT'))}${inf.desde ? ` · venta del ${esc(D.fechaCorta(inf.desde))} al ${esc(D.fechaCorta(inf.hasta))}` : ''} · ${n0(inf.cambian != null ? inf.cambian : inf.n)} claves cambiaron. ${inf.antes ? '<button class="btn sec mini" type="button" id="btnPromCrudosDeshacer">Deshacer</button>' : ''}</div>`) : '';
     const celda = (a, b) => { const d = b - a; return `<td class="num">${n0(b)}${a !== b ? `<span class="mini" style="color:${d > 0 ? 'var(--ok, #00d98a)' : 'var(--warn, #f5b301)'}">${d > 0 ? '+' : ''}${n0(d)}</span>` : ''}</td>`; };
     const cambian = claves.filter((p) => (D.estado.prom[p.clave] || [0, 0, 0, 0, 0, 0, 0]).some((v, i) => Math.round(v || 0) !== porClave[p.clave].fila[i])).length;
     box.innerHTML = `<div class="card" style="margin-bottom:14px"><h3>Promedios de los crudos semanales</h3>
-      <p class="sub">Despacho de ${esc(D.fechaCorta(prom.desde))} a ${esc(D.fechaCorta(prom.hasta))} (${esc((prom.archivos || []).join(', '))}), leído en Pedidos el
+      <p class="sub">Despacho de ${esc(D.fechaCorta(prom.desde))} a ${esc(D.fechaCorta(prom.hasta))} (${esc((prom.archivos || []).join(', '))}), ${prom.origen === 'Documentos' ? 'calculado en Documentos' : 'leído en Pedidos'} el
         ${esc(new Date(prom.cargado).toLocaleString('es-GT'))}. Suma de las 4 semanas por día de «Verificado Fecha», con cambios y reposiciones,
         ÷ días de ese día de la semana en que salió cada código (como AJ de PROM_VD). Las presentaciones se juntan en su clave madre.</p>
+      ${banner}
       <div class="fila"><button class="btn" type="button" id="btnPromCrudosAplicar" ${cambian ? '' : 'disabled'}>${nuevo && !cambian ? 'Aplicados' : `Aplicar a ${n0(cambian)} claves`}</button>
         <button class="btn sec" type="button" id="btnPromCrudosLeer">Buscar ahora</button>
         <span class="dim" style="font-size:12.5px">${sin.length ? `Sin clave en Producción: ${esc(sin.join(', '))}` : ''}</span></div>
@@ -844,6 +849,10 @@
   }
   document.addEventListener('click', async (e) => {
     if (e.target.id === 'btnPromCrudosLeer') { e.target.disabled = true; await window.PromCrudos.traer(); pintarPromCrudos(); }
+    if (e.target.id === 'btnPromCrudosDeshacer') {
+      if (!confirm('¿Volver a los promedios que había antes de aplicar los de los crudos semanales?')) return;
+      window.PromCrudos.deshacer(); pintarPromedios(); if (ui.tab === 'prod') pintarProduccion(); aviso('Se regresó a los promedios anteriores.');
+    }
     if (e.target.id === 'btnPromCrudosAplicar') {
       const { prom, madres } = window.PromCrudos.guardado();
       const n = window.PromCrudos.aplicar(window.PromCrudos.calcular(prom, madres).porClave);
@@ -4866,10 +4875,31 @@
     if (S.activo()) sincronizar(false);
   }
 
+  /* Promedios de venta automáticos: cuando Documentos calcula los de los crudos semanales (o llegan de la
+     nube de Pedidos) se aplican solos y se avisa aquí y en Promedios. */
+  function vigilarPromedios() {
+    const PC = window.PromCrudos; if (!PC || !PC.autoAplicar) return;
+    let corriendo = false, ultimo = 0;
+    const revisar = async (sinTraer) => {
+      if (corriendo) return; corriendo = true;
+      try {
+        const inf = await PC.autoAplicar(sinTraer);
+        if (inf) {
+          aviso(`Promedio de venta aplicado: venta del ${D.fechaCorta(inf.desde)} al ${D.fechaCorta(inf.hasta)}, ${inf.cambian} claves cambiaron. Se puede deshacer en Promedios.`);
+          if (ui.tab === 'prom') pintarPromedios(); if (ui.tab === 'prod') pintarProduccion();
+        }
+      } catch (_) {} finally { corriendo = false; }
+    };
+    setTimeout(() => revisar(false), 3000);
+    window.addEventListener('storage', (e) => { if (e.key === 'rz.promCrudos') revisar(true); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - ultimo > 60000) { ultimo = Date.now(); revisar(false); } });
+  }
+
   // ---------- arranque ----------
   function iniciar() {
     $('#badgeVer').textContent = VERSION;
     window.ProdUI = { fecha: () => ui.fecha, tab: () => ui.tab, repintar: () => { if (ui.tab === 'prod') pintarProduccion(); } };
+    vigilarPromedios();
     enlazar(); instalacion(); autodetectarLector(); arrancarSync(); vigilarFoco(); escucharCentro(); vigilarPedidosExt();
     let t = 'prod';
     try { t = localStorage.getItem('panprod_tab') || 'prod'; } catch (_) {}
