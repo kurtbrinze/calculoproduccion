@@ -456,6 +456,41 @@ td.conped{color:var(--accent-2)}
 /* El cruce de pedidos por día y clave: la columna de la clave se queda fija
    al desplazar de lado, que con muchos días la tabla se va a la derecha. */
 /* ---------- calculadora ---------- */
+/* Flotante: no tapa la pantalla y se arrastra por su barra. */
+#calc.flota{inset:auto;right:84px;bottom:calc(150px + env(safe-area-inset-bottom));background:none;backdrop-filter:none;padding:0;place-items:initial;z-index:46}
+#calc.flota.enCol .caja{width:min(400px,calc(100vw - 24px));padding:10px 12px}
+#calc.flota.enCol .calctec button{height:38px}
+#calc.flota.enCol .calcvista{padding:6px 12px;margin-bottom:8px}
+#calc.flota.enCol .calcvista .valor{font-size:1.5rem}
+#calc.flota .caja{box-shadow:0 14px 40px rgba(0,0,0,.5);padding:14px 16px}
+.asa{cursor:move;user-select:none;touch-action:none}
+/* ---------- tarjeta de temporada ---------- */
+.tflot{position:fixed;right:18px;top:120px;z-index:44;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 200px);overflow:auto;
+  background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-lg,12px);box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:.86rem}
+.tflot[hidden]{display:none}
+.tflot.fija{right:12px;top:96px;left:auto;box-shadow:none;max-height:calc(100vh - 190px)}
+body.temp-fija .wrap{max-width:none;margin-left:0;margin-right:424px}
+@media (max-width:1100px){body.temp-fija .wrap{margin-right:0}.tflot.fija{position:fixed}}
+.tf-barra{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.tflot.fija .tf-barra{cursor:default}
+.tf-barra b{font-size:.9rem}
+.tf-acc{margin-left:auto;display:flex;gap:4px}
+.tf-cuerpo{padding:10px 12px 12px}
+.tf-temp{margin-bottom:12px}
+.tf-nom{font-weight:600;margin:0 0 6px;font-size:.84rem}
+.tf-tb{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tf-tb th{font-size:.7rem;color:var(--muted);font-weight:600;text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);line-height:1.2}
+.tf-tb th:first-child,.tf-tb td.cl{text-align:left}
+.tf-tb td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.tf-tb td b{display:block;font-size:.92rem}
+.tf-tb td small{display:block;color:var(--muted);font-size:.68rem}
+.tf-tb .hoy{background:color-mix(in srgb,var(--rz-tx,#F3F4F6) 6%,transparent)}
+.tf-tb td.fuera b{text-decoration:line-through;color:var(--muted)}
+.tf-tb tr.tf-chk td{font-size:.72rem;color:var(--muted);border-bottom:0}
+.tf-tb tr.tf-chk input{width:16px;height:16px}
+.tf-nota{font-size:.72rem;color:var(--muted);margin-top:6px}
+.tfbtn{position:fixed;right:18px;bottom:calc(146px + env(safe-area-inset-bottom));z-index:25;width:52px;height:52px;padding:0;border-radius:50%;font-size:1.3rem;box-shadow:0 8px 22px rgba(0,0,0,.45)}
+.tfbtn[hidden]{display:none}
 /* Botón flotante encima de la barra, a la mano del pulgar en la tablet. */
 .calcbtn{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;
   width:52px;height:52px;padding:0;border-radius:50%;font-size:1.35rem;font-weight:700;
