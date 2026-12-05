@@ -24,7 +24,7 @@
   async function traer() {
     const PE = raiz.PedidosExt;
     const local = ((leerJ('pedpana.col', null) || {}).catalogo) || {};
-    let prom = mejor((leerJ(CACHE, {}) || {}).prom, local.promedios), madres = mejor((leerJ(CACHE, {}) || {}).madres, local.madres);
+    let prom = mejor(mejor((leerJ(CACHE, {}) || {}).prom, local.promedios), (leerJ('rz.promCrudos', {}) || {}).promedios), madres = mejor((leerJ(CACHE, {}) || {}).madres, local.madres);
     estado.error = '';
     if (PE && PE.clave()) {
       estado.cargando = true;
@@ -37,7 +37,7 @@
       } catch (e) { estado.error = String(e.message || e); }
       estado.cargando = false;
     } else if (!prom) estado.error = 'sin-clave';
-    grabarJ(CACHE, { prom, madres });
+    grabarJ(CACHE, { ...guardado(), prom, madres });
     return { prom, madres };
   }
   const guardado = () => leerJ(CACHE, {}) || {};
@@ -92,13 +92,38 @@
     });
     return { porClave: out, sin };
   }
-  function aplicar(porClave) {
-    let n = 0;
-    Object.entries(porClave).forEach(([cl, v]) => { D.estado.prom[cl] = v.fila.slice(); n++; });
+  /* Aplica los promedios. Guarda los anteriores para poder deshacer y deja anotado cuándo, cuántas
+     claves cambiaron y si fue automático, para avisarlo en Promedios. */
+  function aplicar(porClave, auto) {
+    const antes = JSON.parse(JSON.stringify(D.estado.prom || {}));
+    let n = 0, cambian = 0;
+    Object.entries(porClave).forEach(([cl, v]) => {
+      const a = (antes[cl] || []).map((x) => Math.round(x || 0));
+      if (v.fila.some((x, i) => x !== (a[i] || 0))) cambian++;
+      D.estado.prom[cl] = v.fila.slice(); n++;
+    });
     D.guardarProm();
-    grabarJ(CACHE, { ...guardado(), aplicado: guardado().prom && guardado().prom._u });
+    const g = guardado();
+    grabarJ(CACHE, { ...g, aplicado: g.prom && g.prom._u, aplicadoInfo: { cuando: new Date().toISOString(), n, cambian, auto: !!auto, desde: g.prom && g.prom.desde, hasta: g.prom && g.prom.hasta, antes } });
     return n;
   }
+  function deshacer() {
+    const g = guardado(), info = g.aplicadoInfo; if (!info || !info.antes) return false;
+    D.estado.prom = info.antes; D.guardarProm();
+    grabarJ(CACHE, { ...g, aplicadoInfo: { ...info, deshecho: new Date().toISOString(), antes: null } });
+    return true;
+  }
+  /* Automático: si hay promedios nuevos (de Documentos o de la nube de Pedidos) que todavía no se
+     aplicaron, se aplican solos. Devuelve la info del aplicado o null. */
+  async function autoAplicar(sinTraer) {
+    if (!sinTraer) await traer(); else { const g = guardado(); grabarJ(CACHE, { ...g, prom: mejor(g.prom, (leerJ('rz.promCrudos', {}) || {}).promedios) }); }
+    const g = guardado();
+    if (!g.prom || !g.prom._u || g.aplicado === g.prom._u) return null;
+    if (g.aplicadoInfo && g.aplicadoInfo.deshecho && g.aplicadoInfo.ref === g.prom._u) return null;
+    aplicar(calcular(g.prom, g.madres).porClave, true);
+    const g2 = guardado(); grabarJ(CACHE, { ...g2, aplicadoInfo: { ...g2.aplicadoInfo, ref: g.prom._u } });
+    return guardado().aplicadoInfo;
+  }
 
-  raiz.PromCrudos = { traer, guardado, calcular, aplicar, estado, _claveDe: claveDe };
+  raiz.PromCrudos = { traer, guardado, calcular, aplicar, deshacer, autoAplicar, estado, _claveDe: claveDe };
 })(window);
