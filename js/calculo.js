@@ -146,8 +146,11 @@
     const fila = estado.prom[clave] || [];
     const base = Number(fila[D.indiceDia(iso)]) || 0;
     const cal = params.calendario[D.indiceDia(iso)] || {};
-    return base * (Number(params.factorTemporada) || 1) * (Number(cal.factor) || 1);
+    return base * (Number(params.factorTemporada) || 1) * (Number(cal.factor) || 1) * factorEsp(clave, iso);
   };
+  /* Fechas especiales (Centro de Control › Tendencias): cuánto se mueve la venta de la clave ese día
+     según el historial (Día de la Madre, Ceniza, Cuaresma…). 1 si no hay fecha o está apagada. */
+  const factorEsp = (clave, iso) => { try { return raiz.RZEventos ? (Number(raiz.RZEventos.factorClave(clave, iso)) || 1) : 1; } catch (_) { return 1; } };
 
   // ---------- pedidos especiales ----------
   /** Días que ese producto necesita entre producción y entrega. */
@@ -255,6 +258,7 @@
     const ventas = offs.map((d) => (nivelado ? demNiv(D.sumarDias(fecha, d))
       : demandaDe(estado, params, clave, D.sumarDias(fecha, d), hoyReal)));
     const demandaVenta = offs.reduce((a, d) => a + ventaDe(estado, params, clave, D.sumarDias(fecha, d)), 0);
+    const fechasEsp = [0, ...offs].map((d) => { const iso = D.sumarDias(fecha, d); return { fecha: iso, factor: factorEsp(clave, iso) }; }).filter((x) => Math.abs(x.factor - 1) >= 0.005);
 
     /* Los pedidos del horizonte ya van dentro de `ventas`; los de más allá se
        suman aparte cuando la próxima corrida llegaría tarde. */
@@ -353,7 +357,7 @@
       pedUrgentes, faltaPedido, anticipacion: anticipacionDe(params, clave),
       necesidad, topeVida, cobMax, vidaUtil: vu, minDespacho, colchon,
       objetivoDias: nDias + colchon, nivelado, nivelDia,
-      sugeridoB, sugeridoQQcrudo, sugeridoQQ, tempQQ, sugeridoNormalQQ,
+      sugeridoB, sugeridoQQcrudo, sugeridoQQ, tempQQ, sugeridoNormalQQ, fechasEsp,
       asign, decididoQQ, decididoB, bajoLote,
       ventaManana, teoricoManana, cobertura, alerta,
     };
