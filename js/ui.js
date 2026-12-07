@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.92';
+  const VERSION = 'V.2026.93';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -112,6 +112,25 @@
     } catch (_) { /* el resumen nunca debe romper la pantalla */ }
   }
 
+  /* Aviso de fechas especiales (Tendencias): el día de producción y los 3 siguientes. Con el cheque,
+     la venta de esos días se ajusta con el factor de cada clave; sin él, queda el promedio normal. */
+  function pintarFechasEsp() {
+    const el = $('#evAviso'); if (!el) return;
+    const E = window.RZEventos;
+    if (!E) { el.innerHTML = ''; return; }
+    const vistos = {}, items = [];
+    [0, 1, 2, 3].forEach((k) => { const f = D.sumarDias(ui.fecha, k); E.enDia(f).forEach((x) => {
+      const key = x.ev.id + '|' + x.ancla; const it = vistos[key] || (vistos[key] = items[items.push({ ev: x.ev, ancla: x.ancla, apagado: x.apagado, dias: [] }) - 1]);
+      const g = (((E.datos().factores || {})[x.ev.id] || {})[x.off] || {})['*'];
+      it.dias.push({ f, off: x.off, gen: g ? g[0] : null });
+    }); });
+    el.innerHTML = items.map((it) => `<div class="aviso${it.apagado ? '' : ' warn'}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <b>${esc(it.ev.nombre)}</b><span class="dim">${esc(D.fechaCorta(it.ancla))}</span>
+      <span>${it.dias.map((d) => `${esc(D.fechaCorta(d.f))}: ${d.gen != null ? (d.gen >= 1 ? '+' : '') + Math.round((d.gen - 1) * 100) + ' % venta' : 'sin dato'}`).join(' · ')}</span>
+      <label style="margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-evesp="${esc(it.ev.id)}" data-ancla="${esc(it.ancla)}"${it.apagado ? '' : ' checked'}>Ajustar la venta</label></div>`).join('');
+    el.querySelectorAll('[data-evesp]').forEach((i) => { i.onchange = () => { E.setApagado(i.dataset.evesp, i.dataset.ancla, !i.checked); sinMoverse(pintarProduccion); }; });
+  }
+
   function pintarProduccion() {
     try { window.dispatchEvent(new CustomEvent('prod-pinta', { detail: { fecha: ui.fecha } })); } catch (_) {}
     const t = calc();
@@ -126,6 +145,7 @@
     const dec = t.filas.reduce((a, f) => a + f.decididoQQ, 0);
     const faltan = t.filas.filter((f) => f.alerta === 'FALTANTE').length;
     const tope = Object.values(t.turnos).filter((x) => x.activo && x.pct >= 0.999).length;
+    pintarFechasEsp();
     $('#kpis').innerHTML =
       kpi('Sugerido total', n1(sug) + ' QQ') +
       kpi('Decidido', n1(dec) + ' QQ', dec > 0 ? 'bien' : '') +
@@ -517,6 +537,7 @@
           ${li('<b>Teórico PM hoy</b>', '<b>' + n0(f.teoricoHoy) + ' b</b>', '')}
           ${li(f.nivelado ? 'Demanda de la semana' : `Demanda de ${f.nDias} día${f.nDias > 1 ? 's' : ''}`, n0(f.demanda) + ' b')}
           ${f.pedidoBolsas > 0 ? li('De eso, pedidos especiales', '<b>' + n0(f.pedidoBolsas) + ' b</b>') : ''}
+          ${(f.fechasEsp || []).map((x) => li('Fecha especial ' + esc(D.fechaCorta(x.fecha)), 'venta × ' + x.factor.toFixed(2) + ' (' + (x.factor >= 1 ? '+' : '') + Math.round((x.factor - 1) * 100) + ' %)')).join('')}
           ${li(`Stock de seguridad (${p.colchon} d)`, n0(f.seguridad) + ' b')}
           ${li('Necesidad', n0(f.necesidad) + ' b')}
           ${f.nivelado ? li('Nivel diario', n0(f.nivelDia) + ' b')
@@ -4901,6 +4922,11 @@
   // ---------- arranque ----------
   function iniciar() {
     $('#badgeVer').textContent = VERSION;
+    if (window.RZEventos && window.PromCrudos) {
+      const mapear = () => { const g = window.PromCrudos.guardado() || {}; window.RZEventos.setMapa((cod) => window.PromCrudos._claveDe(cod, g.madres)); };
+      mapear();
+      window.addEventListener('rz-eventos-cambio', () => { mapear(); if (ui.tab === 'prod') sinMoverse(pintarProduccion); });
+    }
     window.ProdUI = { fecha: () => ui.fecha, tab: () => ui.tab, repintar: () => { if (ui.tab === 'prod') pintarProduccion(); } };
     vigilarPromedios();
     enlazar(); instalacion(); autodetectarLector(); arrancarSync(); vigilarFoco(); escucharCentro(); vigilarPedidosExt();
