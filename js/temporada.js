@@ -89,7 +89,7 @@
   function datosVentana(fecha) {
     const T = window.RZTemp; if (!T) return null;
     const dias = [0, 1, 2, 3].map((k) => T.sumar(fecha, k)), fin = dias[3];
-    const temps = T.lista().filter((t) => {
+    const temps = (T.todas ? T.todas() : T.lista()).filter((t) => {
       if (t.activa === false || !(t.claves || []).length) return false;
       const r = T.rango(t); return r && r.hasta >= fecha && T.sumar(r.desde, -21) <= fin;
     }).map((t) => {
