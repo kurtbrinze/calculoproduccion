@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.93';
+  const VERSION = 'V.2026.94';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -124,9 +124,11 @@
       const g = (((E.datos().factores || {})[x.ev.id] || {})[x.off] || {})['*'];
       it.dias.push({ f, off: x.off, gen: g ? g[0] : null });
     }); });
+    const exc = items.length && E.excluidas ? [...E.excluidas()] : [];
     el.innerHTML = items.map((it) => `<div class="aviso${it.apagado ? '' : ' warn'}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <b>${esc(it.ev.nombre)}</b><span class="dim">${esc(D.fechaCorta(it.ancla))}</span>
       <span>${it.dias.map((d) => `${esc(D.fechaCorta(d.f))}: ${d.gen != null ? (d.gen >= 1 ? '+' : '') + Math.round((d.gen - 1) * 100) + ' % venta' : 'sin dato'}`).join(' · ')}</span>
+      ${exc.length ? `<span class="dim" title="Se programan por cliente o cadena (Tendencias › Claves que no se ajustan)">sin ajuste: ${esc(exc.join(', '))}</span>` : ''}
       <label style="margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-evesp="${esc(it.ev.id)}" data-ancla="${esc(it.ancla)}"${it.apagado ? '' : ' checked'}>Ajustar la venta</label></div>`).join('');
     el.querySelectorAll('[data-evesp]').forEach((i) => { i.onchange = () => { E.setApagado(i.dataset.evesp, i.dataset.ancla, !i.checked); sinMoverse(pintarProduccion); }; });
   }
