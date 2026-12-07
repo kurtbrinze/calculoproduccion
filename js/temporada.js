@@ -103,7 +103,10 @@
       return { id: t.id, nombre: t.cadena ? t.cadena + ' · ' + t.nombre : t.nombre, claves, incl };
     });
     let total = null;
-    if (temps.length > 1) {
+    /* Las claves de programa propio se programan juntas en la planta (todas las cadenas): sus QQ van en
+       el total, que se muestra siempre que haya planta, aunque sea una sola cadena. */
+    const pt = T.planta ? T.planta() : null, prsP = pt ? pt.programadas : [];
+    if (temps.length > 1 || prsP.length) {
       const claves = {};
       temps.forEach((t) => Object.entries(t.claves).forEach(([c, x]) => {
         const k = claves[c] || (claves[c] = { programada: false, q: {} });
@@ -113,18 +116,23 @@
           a.qq += x.q[f].qq; a.uni += x.q[f].uni; a.carga += x.q[f].carga; if (t.incl[f]) a.qqCalc += x.q[f].qq;
         });
       }));
-      total = { nombre: 'Total ' + temps.length + ' cadenas', claves };
+      if (pt) prsP.forEach((c) => {
+        const k = claves[c] || (claves[c] = { programada: true, q: {} }); k.programada = true;
+        const prod = T.prodDe(pt, c), u = T.uxq(pt, c);
+        dias.forEach((f) => { const a = k.q[f] || (k.q[f] = { qq: 0, uni: 0, carga: 0, qqCalc: 0 }); a.qq = +prod[f] || 0; a.uni = Math.round(a.qq * u); a.qqCalc = T.incluida(pt, f) ? a.qq : 0; });
+      });
+      total = { id: '__planta', nombre: temps.length > 1 ? 'Total ' + temps.length + ' cadenas' : 'Total (programa de planta)', claves, incl: pt ? Object.fromEntries(dias.map((f) => [f, T.incluida(pt, f)])) : {} };
     }
     return { dias, temporadas: temps, total };
   }
 
   function tablaTemp(t, D, dia, esTotal) {
     const cs = Object.keys(t.claves);
-    const celda = (v, i, fuera) => `<td class="${i === 0 ? 'hoy' : ''}${fuera ? ' fuera' : ''}">${v.qq ? `<b>${n(v.qq)}</b>` : '<b class="dim">—</b>'}${v.carga ? `<small>carga ${n(v.carga, 0)}</small>` : ''}${esTotal && v.qq && Math.abs(v.qqCalc - v.qq) > 1e-9 ? `<small>al cálculo ${n(v.qqCalc)}</small>` : ''}</td>`;
+    const celda = (v, i, fuera, prog) => `<td class="${i === 0 ? 'hoy' : ''}${fuera ? ' fuera' : ''}"${prog ? ' title="Se produce en el programa de planta (ver el total)"' : ''}>${v.qq ? `<b>${n(v.qq)}</b>` : `<b class="dim">${prog ? 'planta' : '—'}</b>`}${v.carga ? `<small>carga ${n(v.carga, 0)}</small>` : ''}${esTotal && v.qq && Math.abs(v.qqCalc - v.qq) > 1e-9 ? `<small>al cálculo ${n(v.qqCalc)}</small>` : ''}</td>`;
     return `<div class="tf-temp${esTotal ? ' tf-total' : ''}"><div class="tf-nom">${esc(t.nombre)}</div>
       <table class="tf-tb" data-sin-flechas><thead><tr><th>QQ</th>${D.dias.map((f, i) => `<th class="${i === 0 ? 'hoy' : ''}">${i === 0 ? 'Producir' : ''}<br>${dia(f)}</th>`).join('')}</tr></thead><tbody>
-      ${cs.map((c) => `<tr><td class="cl">${esc(c)}${t.claves[c].programada ? '' : '<span title="Sin programa propio: se calcula de la carga del día siguiente"> ·</span>'}</td>${D.dias.map((f, i) => celda(t.claves[c].q[f], i, !esTotal && !t.incl[f])).join('')}</tr>`).join('')}
-      ${esTotal ? '' : `<tr class="tf-chk"><td title="Que este día sume al cálculo de producción">Al cálculo</td>${D.dias.map((f, i) => `<td class="${i === 0 ? 'hoy' : ''}"><input type="checkbox" data-tid="${t.id}" data-f="${f}"${t.incl[f] ? ' checked' : ''} aria-label="Incluir ${esc(t.nombre)} del ${f} en el cálculo"></td>`).join('')}</tr>`}
+      ${cs.map((c) => `<tr><td class="cl">${esc(c)}${t.claves[c].programada ? '' : '<span title="Sin programa propio: se calcula de la carga del día siguiente"> ·</span>'}</td>${D.dias.map((f, i) => celda(t.claves[c].q[f], i, esTotal ? (t.claves[c].programada && !(t.incl || {})[f]) : !t.incl[f], !esTotal && t.claves[c].programada)).join('')}</tr>`).join('')}
+      ${esTotal && !Object.values(t.claves).some((x) => x.programada) ? '' : `<tr class="tf-chk"><td title="${esTotal ? 'Que lo del programa de planta sume al cálculo de producción' : 'Que este día sume al cálculo de producción'}">${esTotal ? 'Planta al cálculo' : 'Al cálculo'}</td>${D.dias.map((f, i) => `<td class="${i === 0 ? 'hoy' : ''}"><input type="checkbox" data-tid="${esTotal ? '__planta' : t.id}" data-f="${f}"${(t.incl || {})[f] ? ' checked' : ''} aria-label="Incluir ${esc(t.nombre)} del ${f} en el cálculo"></td>`).join('')}</tr>`}
       </tbody></table></div>`;
   }
 
