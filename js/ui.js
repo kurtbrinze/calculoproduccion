@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.94';
+  const VERSION = 'V.2026.95';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -4010,7 +4010,7 @@
         };
       });
       r.cerrado = true; r.guardadoEn = new Date().toISOString();
-      if (D.guardarDias()) { aviso(`Guardado ${D.fechaCorta(ui.fecha)}.`); pintarProduccion(); sincronizar(false); }
+      if (D.guardarDias()) { aviso(`Guardado ${D.fechaCorta(ui.fecha)}.`); pintarProduccion(); sincronizar(false); setTimeout(publicarPrecision, 200); }
       else aviso('No se pudo guardar: el almacenamiento del navegador está lleno. Descarga un respaldo y borra días viejos.', 'err');
     };
     $('#btnReiniciar').onclick = async () => {
@@ -4921,6 +4921,33 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - ultimo > 60000) { ultimo = Date.now(); revisar(false); } });
   }
 
+  /* Para Tendencias › Precisión (mismo origen dentro del Centro): lo que se calculó y lo que se contó cada
+     día guardado, por clave, y qué código del historial de ventas va en cada clave. Se publica al abrir y
+     cada vez que se guarda el día. */
+  function publicarPrecision() {
+    try {
+      const P = D.estado.params, dias = {}, lim = D.sumarDias(D.hoyISO(), -200);
+      Object.entries(D.estado.dias || {}).forEach(([f, r]) => {
+        if (f < lim || !r) return;
+        const m = {};
+        D.claves().forEach((c) => {
+          const k = (r.calc || {})[c], inv = r.invPM ? r.invPM[c] : null;
+          const dec = Object.values((r.turnos || {})[c] || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+          if (!k && (inv == null || inv === '')) return;
+          m[c] = [k ? k.promDia : null, k ? k.sugeridoQQ : null, dec || 0, k ? k.teoricoHoy : null, k ? k.teoricoManana : null, inv == null || inv === '' ? null : Number(inv)];
+        });
+        if (Object.keys(m).length) dias[f] = m;
+      });
+      const claves = {};
+      D.claves().forEach((c) => { const pol = C.politica(P, c), fi = D.fichaPorClave(c) || {}; claves[c] = { nombre: fi.nombre || fi.descripcion || '', colchon: pol.colchon, cobMax: pol.cobMax, activo: fi.activo !== false }; });
+      const mapa = {}, PC = window.PromCrudos, g = PC ? PC.guardado() || {} : {};
+      const cods = new Set([...Object.keys((g.prom || {}).porCodigo || {}), ...Object.keys(((window.RZEventos && RZEventos.datos()) || {}).bases || {})]);
+      if (PC) cods.forEach((cod) => { const c = PC._claveDe(cod, g.madres); if (c) mapa[cod] = c; });
+      localStorage.setItem('rz.prodHist', JSON.stringify({ v: 1, actualizado: new Date().toISOString(), claves, mapa, dias }));
+    } catch (_) {}
+  }
+  window.addEventListener('prod-guardado', () => setTimeout(publicarPrecision, 200));
+
   // ---------- arranque ----------
   function iniciar() {
     $('#badgeVer').textContent = VERSION;
@@ -4931,6 +4958,7 @@
     }
     window.ProdUI = { fecha: () => ui.fecha, tab: () => ui.tab, repintar: () => { if (ui.tab === 'prod') pintarProduccion(); } };
     vigilarPromedios();
+    setTimeout(publicarPrecision, 4000);
     enlazar(); instalacion(); autodetectarLector(); arrancarSync(); vigilarFoco(); escucharCentro(); vigilarPedidosExt();
     let t = 'prod';
     try { t = localStorage.getItem('panprod_tab') || 'prod'; } catch (_) {}
