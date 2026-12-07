@@ -1399,7 +1399,7 @@
    * persona— se captura igual pero no toca el sugerido.
    */
   const pedidosQueCuentan = (hoy) => pedidosVivos(hoy)
-    .filter((p) => p.cuenta && p.clave && estado.params.prod[p.clave]);
+    .filter((p) => p.cuenta && !p.temporada && p.clave && estado.params.prod[p.clave]);
 
   /* Las presentaciones ordenadas por cuánto se piden, contado sobre las 17,274
      líneas de preventa del libro. Lo frecuente arriba: así el listado se abre
