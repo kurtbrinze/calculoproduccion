@@ -62,13 +62,16 @@
   function acomodarCalc() { acomodando = true; try { acomodar(); } finally { setTimeout(() => { acomodando = false; }, 0); } }
   function acomodar() {
     const m = $('#calc'); if (!m) return;
-    if (caja) caja.style.maxHeight = '';
+    /* Fijada a la derecha ocupa toda la columna: desde arriba hasta la barra del día. */
+    const barra = ($('.bar') || { offsetHeight: 0 }).offsetHeight;
+    const fijaV = document.body.classList.contains('temp-fija') && caja && !caja.hidden;
+    if (caja) { caja.style.maxHeight = ''; caja.style.bottom = fijaV ? (barra + 10) + 'px' : ''; }
     if (m.style.display !== 'grid') return;
-    if (document.body.classList.contains('temp-fija') && caja && !caja.hidden) {
+    if (fijaV) {
       m.classList.add('enCol');
       const hc = m.offsetHeight || 420;
-      const barra = ($('.bar') || { offsetHeight: 0 }).offsetHeight;
-      caja.style.maxHeight = Math.max(150, window.innerHeight - 96 - hc - 24 - barra) + 'px';
+      caja.style.bottom = 'auto';
+      caja.style.maxHeight = Math.max(150, window.innerHeight - 10 - hc - 24 - barra) + 'px';
       const r = caja.getBoundingClientRect();
       m.style.left = 'auto'; m.style.right = '12px'; m.style.bottom = 'auto';
       m.style.top = (r.bottom + 10) + 'px';
@@ -80,7 +83,7 @@
 
   /* ---------- tarjeta de temporada ---------- */
   const EST = 'panprod_tempFlot';
-  const est = () => Object.assign({ abierta: true, fija: false }, lee(EST, {}));
+  const est = () => Object.assign({ abierta: true, fija: false, ver: 'ambos' }, lee(EST, {}));
   const ponEst = (o) => pon(EST, Object.assign(est(), o));
   let caja = null, boton = null;
 
@@ -89,6 +92,7 @@
   function datosVentana(fecha) {
     const T = window.RZTemp; if (!T) return null;
     const dias = [0, 1, 2, 3].map((k) => T.sumar(fecha, k)), fin = dias[3];
+    const pt = T.planta ? T.planta() : null;
     const temps = (T.todas ? T.todas() : T.lista()).filter((t) => {
       if (t.activa === false || !(t.claves || []).length) return false;
       const r = T.rango(t); return r && r.hasta >= fecha && T.sumar(r.desde, -21) <= fin;
@@ -96,8 +100,9 @@
       const claves = {};
       t.claves.forEach((c) => {
         const prod = T.prodDe(t, c), dem = T.demanda(t, c), u = T.uxq(t, c);
-        claves[c] = { programada: T.esProgramada(t, c), q: {} };
-        dias.forEach((f) => { claves[c].q[f] = { qq: +prod[f] || 0, uni: Math.round((+prod[f] || 0) * u), carga: dem[f] || 0 }; });
+        const pr = T.esProgramada(t, c), uS = pr && pt ? T.uxq(pt, c) : u;
+        claves[c] = { programada: pr, q: {} };
+        dias.forEach((f) => { claves[c].q[f] = { qq: +prod[f] || 0, uni: Math.round((+prod[f] || 0) * u), carga: dem[f] || 0, sol: (dem[f] || 0) / (uS || 1) }; });
       });
       const incl = {}; dias.forEach((f) => { incl[f] = T.incluida(t, f); });
       return { id: t.id, nombre: t.cadena ? t.cadena + ' · ' + t.nombre : t.nombre, claves, incl };
@@ -105,21 +110,21 @@
     let total = null;
     /* Las claves de programa propio se programan juntas en la planta (todas las cadenas): sus QQ van en
        el total, que se muestra siempre que haya planta, aunque sea una sola cadena. */
-    const pt = T.planta ? T.planta() : null, prsP = pt ? pt.programadas : [];
+    const prsP = pt ? pt.programadas : [];
     if (temps.length > 1 || prsP.length) {
       const claves = {};
       temps.forEach((t) => Object.entries(t.claves).forEach(([c, x]) => {
         const k = claves[c] || (claves[c] = { programada: false, q: {} });
         k.programada = k.programada || x.programada;
         dias.forEach((f) => {
-          const a = k.q[f] || (k.q[f] = { qq: 0, uni: 0, carga: 0, qqCalc: 0 });
-          a.qq += x.q[f].qq; a.uni += x.q[f].uni; a.carga += x.q[f].carga; if (t.incl[f]) a.qqCalc += x.q[f].qq;
+          const a = k.q[f] || (k.q[f] = { qq: 0, uni: 0, carga: 0, qqCalc: 0, sol: 0 });
+          a.qq += x.q[f].qq; a.uni += x.q[f].uni; a.carga += x.q[f].carga; a.sol += x.q[f].sol; if (t.incl[f]) a.qqCalc += x.q[f].qq;
         });
       }));
       if (pt) prsP.forEach((c) => {
         const k = claves[c] || (claves[c] = { programada: true, q: {} }); k.programada = true;
         const prod = T.prodDe(pt, c), u = T.uxq(pt, c);
-        dias.forEach((f) => { const a = k.q[f] || (k.q[f] = { qq: 0, uni: 0, carga: 0, qqCalc: 0 }); a.qq = +prod[f] || 0; a.uni = Math.round(a.qq * u); a.qqCalc = T.incluida(pt, f) ? a.qq : 0; });
+        dias.forEach((f) => { const a = k.q[f] || (k.q[f] = { qq: 0, uni: 0, carga: 0, qqCalc: 0, sol: 0 }); a.qq = +prod[f] || 0; a.uni = Math.round(a.qq * u); a.qqCalc = T.incluida(pt, f) ? a.qq : 0; });
       });
       total = { id: '__planta', nombre: temps.length > 1 ? 'Total ' + temps.length + ' cadenas' : 'Total (programa de planta)', claves, incl: pt ? Object.fromEntries(dias.map((f) => [f, T.incluida(pt, f)])) : {} };
     }
@@ -128,10 +133,25 @@
 
   function tablaTemp(t, D, dia, esTotal) {
     const cs = Object.keys(t.claves);
-    const celda = (v, i, fuera, prog) => `<td class="${i === 0 ? 'hoy' : ''}${fuera ? ' fuera' : ''}"${prog ? ' title="Se produce en el programa de planta (ver el total)"' : ''}>${v.qq ? `<b>${n(v.qq)}</b>` : `<b class="dim">${prog ? 'planta' : '—'}</b>`}${v.carga ? `<small>carga ${n(v.carga, 0)}</small>` : ''}${esTotal && v.qq && Math.abs(v.qqCalc - v.qq) > 1e-9 ? `<small>al cálculo ${n(v.qqCalc)}</small>` : ''}</td>`;
+    /* Claves con programa propio: QQ programados en la planta y QQ que pide la temporada (su carga en QQ).
+       En cada cadena sólo se sabe lo que pide; el programado es de la planta y va en el total. */
+    const ver = est().ver || 'ambos';
+    const vb = (x) => x ? n(x) : '<span class="dim">—</span>';
+    const valor = (v, progCh, progTot) => {
+      if (progCh) return v.sol ? `<b>${n(v.sol)}</b>` : '<b class="dim">—</b>';
+      if (progTot) {
+        if (ver === 'prog') return `<b>${vb(v.qq)}</b>`;
+        if (ver === 'sol') return `<b>${vb(v.sol)}</b>`;
+        return `<b>${vb(v.qq)}<span class="tf-sl"> / ${v.sol ? n(v.sol) : '—'}</span></b>`;
+      }
+      return v.qq ? `<b>${n(v.qq)}</b>` : '<b class="dim">—</b>';
+    };
+    const celda = (v, i, fuera, progCh, progTot) => `<td class="${i === 0 ? 'hoy' : ''}${fuera ? ' fuera' : ''}"${progCh ? ' title="QQ que pide esta temporada (su carga del día en QQ). Lo programado es de la planta: ver el total."' : progTot ? ' title="QQ programados en la planta / QQ que piden las temporadas (carga del día en QQ)"' : ''}>${valor(v, progCh, progTot)}${v.carga ? `<small>carga ${n(v.carga, 0)}</small>` : ''}${esTotal && v.qq && Math.abs(v.qqCalc - v.qq) > 1e-9 ? `<small>al cálculo ${n(v.qqCalc)}</small>` : ''}</td>`;
+    const hayProg = cs.some((c) => t.claves[c].programada);
+    const cab = hayProg ? (esTotal ? ({ ambos: 'QQ prog. / solic.', prog: 'QQ programados', sol: 'QQ solicitados' }[ver]) : 'QQ (solic.)') : 'QQ';
     return `<div class="tf-temp${esTotal ? ' tf-total' : ''}"><div class="tf-nom">${esc(t.nombre)}</div>
-      <table class="tf-tb" data-sin-flechas><thead><tr><th>QQ</th>${D.dias.map((f, i) => `<th class="${i === 0 ? 'hoy' : ''}">${i === 0 ? 'Producir' : ''}<br>${dia(f)}</th>`).join('')}</tr></thead><tbody>
-      ${cs.map((c) => `<tr><td class="cl">${esc(c)}${t.claves[c].programada ? '' : '<span title="Sin programa propio: se calcula de la carga del día siguiente"> ·</span>'}</td>${D.dias.map((f, i) => celda(t.claves[c].q[f], i, esTotal ? (t.claves[c].programada && !(t.incl || {})[f]) : !t.incl[f], !esTotal && t.claves[c].programada)).join('')}</tr>`).join('')}
+      <table class="tf-tb" data-sin-flechas><thead><tr><th>${cab}</th>${D.dias.map((f, i) => `<th class="${i === 0 ? 'hoy' : ''}">${i === 0 ? 'Producir' : ''}<br>${dia(f)}</th>`).join('')}</tr></thead><tbody>
+      ${cs.map((c) => `<tr><td class="cl">${esc(c)}${t.claves[c].programada ? '' : '<span title="Sin programa propio: se calcula de la carga del día siguiente"> ·</span>'}</td>${D.dias.map((f, i) => celda(t.claves[c].q[f], i, esTotal ? (t.claves[c].programada && !(t.incl || {})[f]) : (!t.claves[c].programada && !t.incl[f]), !esTotal && t.claves[c].programada, esTotal && t.claves[c].programada)).join('')}</tr>`).join('')}
       ${esTotal && !Object.values(t.claves).some((x) => x.programada) ? '' : `<tr class="tf-chk"><td title="${esTotal ? 'Que lo del programa de planta sume al cálculo de producción' : 'Que este día sume al cálculo de producción'}">${esTotal ? 'Planta al cálculo' : 'Al cálculo'}</td>${D.dias.map((f, i) => `<td class="${i === 0 ? 'hoy' : ''}"><input type="checkbox" data-tid="${esTotal ? '__planta' : t.id}" data-f="${f}"${(t.incl || {})[f] ? ' checked' : ''} aria-label="Incluir ${esc(t.nombre)} del ${f} en el cálculo"></td>`).join('')}</tr>`}
       </tbody></table></div>`;
   }
@@ -155,10 +175,13 @@
     if (!ver) return;
     const dia = (f) => { const d = new Date(f + 'T12:00:00'); return T.DIAS[d.getDay()].slice(0, 3) + ' ' + String(d.getDate()).padStart(2, '0'); };
     const cuerpo = caja.querySelector('.tf-cuerpo'), y = cuerpo.parentElement.scrollTop;
-    cuerpo.innerHTML = (D.total ? tablaTemp(D.total, D, dia, true) : '')
+    const vSel = e.ver || 'ambos';
+    cuerpo.innerHTML = (D.total && Object.values(D.total.claves).some((x) => x.programada) ? `<div class="tf-ver" role="group" aria-label="Qué ver en el programa propio">Programa propio: ${[['ambos', 'Prog. / Solic.'], ['prog', 'Programado'], ['sol', 'Solicitado']].map(([k, l]) => `<button type="button" class="btn ghost mini${vSel === k ? ' on' : ''}" data-ver="${k}">${l}</button>`).join('')}</div>` : '')
+      + (D.total ? tablaTemp(D.total, D, dia, true) : '')
       + D.temporadas.map((t) => tablaTemp(t, D, dia, false)).join('')
-      + '<div class="tf-nota">QQ a producir cada día y, debajo, lo que se carga. «·» = clave sin programa propio (se produce la carga del día siguiente). Con el cheque, los QQ del día a producir se suman al sugerido. Programa en Centro de Control › Temporadas.</div>';
+      + '<div class="tf-nota">Programa propio: en el total, QQ programados en la planta / QQ que piden las temporadas ese día (la carga en QQ); en cada cadena, lo que pide. «·» = clave sin programa propio: QQ a producir (la carga del día siguiente). Debajo, lo que se carga. Con el cheque, los QQ del día se suman al sugerido. Programa en Centro de Control › Temporadas.</div>';
     cuerpo.parentElement.scrollTop = y;
+    caja.querySelectorAll('[data-ver]').forEach((b) => { b.onclick = () => { ponEst({ ver: b.dataset.ver }); pintar(); }; });
     caja.querySelectorAll('[data-tid]').forEach((i) => { i.onchange = () => { T.setIncluir(i.dataset.tid, i.dataset.f, i.checked); if (U) U.repintar(); pintar(); }; });
     caja.querySelector('.tf-fijar').textContent = e.fija ? 'Soltar' : 'Fijar a la derecha';
     acomodarCalc();
@@ -187,6 +210,7 @@
     calcFlotante();
     crear();
     window.addEventListener('prod-pinta', () => setTimeout(pintar, 0));
+    window.addEventListener('resize', () => acomodarCalc());
     window.addEventListener('rz-temp-cambio', () => { if (window.ProdUI) window.ProdUI.repintar(); pintar(); });
     document.addEventListener('click', (e) => { if (e.target.closest('.tabs [role=tab]')) setTimeout(pintar, 0); });
     setTimeout(pintar, 300);
