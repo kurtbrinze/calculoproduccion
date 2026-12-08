@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.98';
+  const VERSION = 'V.2026.99';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -736,8 +736,8 @@
       [`Producción PM${cz.turnoPM ? ` · ${cz.turnoPM}` : ''}`, inCz('prodQQ', 'Quintales producidos PM'), 'QQ',
         `${n2(cz.prodBolsas)} perchas`,
         cz.manual ? 'escrito a mano' : (cz.prodQQauto ? `del reparto: ${n2(cz.prodQQauto)} QQ` : 'sin reparto ese día')],
-      ['CZ5', inCz('cz5Bolsas', 'Perchas de CZ5'), 'perchas', `${n2(cz.cz5Parr)} parrillas`, ''],
-      ['Empacar', inCz('empacar', 'A empacar'), 'perchas', '', '<span id="empDeDonde">sugerido: calculando…</span>'],
+      ['Empacar CZ5', inCz('cz5Bolsas', 'Perchas a empacar de CZ5'), 'perchas', `${n2(cz.cz5Parr)} parrillas`, '<span id="empDeDonde">sugerido: calculando…</span>'],
+      ['Empacar 20CZ3', inCz('empacar', 'Perchas de CZ3 a empacar como 20CZ3'), 'perchas', '', ''],
     ];
     return `<h4 class="subrot" style="margin-top:18px">CZ3 / CZ5 (0134)</h4>
       <p class="dim" style="font-size:.84rem;margin:0 2px 10px">
@@ -791,7 +791,7 @@
       ].map(([n, f, u]) => ({ n, f, u, parr: u > 0 ? u / uxp : 0, perchas: u > 0 ? Math.ceil(u / uxp / S.PERCHA) : 0 }));
       const prom = rangos.find((x) => x.n === 'Promedio');
       const dd = $('#empDeDonde');
-      if (dd) dd.innerHTML = prom ? `sugerido: <b>${n0(prom.perchas)}</b> perchas <button class="btn sec mini" data-empusar="${prom.perchas}" title="Poner ${prom.perchas} perchas en Empacar">Usar</button>` : 'sin historial de ventas';
+      if (dd) dd.innerHTML = prom ? `sugerido: <b>${n0(prom.perchas)}</b> perchas <button class="btn sec mini" data-empusar="${prom.perchas}" title="Poner ${prom.perchas} perchas en Empacar CZ5 (promedio del sugerido de empaque)">Usar</button>` : 'sin historial de ventas';
       const nom = (f) => D.fechaCorta ? D.fechaCorta(f) : f;
       /* Venta en QQ: 1,550 unidades por QQ, al 0.5 más cercano. */
       const aQQ = (u) => { const q = Math.round((u / CZ5_UXQ) * 2) / 2; return q.toLocaleString('es-GT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
@@ -4257,8 +4257,8 @@
       const b = e.target.closest('[data-empusar]'); if (!b) return;
       const S = window.Secundarios, datos = S.leer();
       if (!datos.cz) datos.cz = {};
-      datos.cz.empacar = String(b.dataset.empusar); S.grabar(datos);
-      pintarSecundarios(); aviso(`Empacar: ${b.dataset.empusar} perchas.`);
+      datos.cz.cz5Bolsas = String(b.dataset.empusar); S.grabar(datos);
+      pintarSecundarios(); aviso(`Empacar CZ5: ${b.dataset.empusar} perchas.`);
     });
     $('#secCont').addEventListener('click', (e) => {
       const b = e.target.closest('[data-secmov],[data-secedit],[data-secfila],[data-secquitar],[data-secagregar],[data-secinicial]');
