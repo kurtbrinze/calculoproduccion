@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.99';
+  const VERSION = 'V.2026.100';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -3680,10 +3680,16 @@
     Object.keys(tabs).forEach((k) => { $(tabs[k]).onclick = () => window.irA(k); });
 
     // producción
-    $('#inFecha').onchange = (e) => {
-      ui.fecha = e.target.value || D.hoyISO(); ui.abierta = null; ui.sinCupo = null; ui.sinTurnoHoy = null;
+    const irDia = (f) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return;
+      ui.fecha = f; ui.abierta = null; ui.sinCupo = null; ui.sinTurnoHoy = null;
       recordarFecha(); pintarProduccion();
     };
+    $('#inFecha').onchange = (e) => irDia(e.target.value || D.hoyISO());
+    /* Flechas para moverse entre días sin abrir el calendario. */
+    $('#btnDiaAnt').onclick = () => irDia(D.sumarDias(ui.fecha, -1));
+    $('#btnDiaSig').onclick = () => irDia(D.sumarDias(ui.fecha, 1));
+    $('#btnDiaHoy').onclick = () => irDia(D.sumarDias(D.hoyISO(), 1));
     $('#inFactor').onchange = (e) => {
       const n = Number(e.target.value); D.estado.params.factorTemporada = Number.isFinite(n) && n > 0 ? n : 1;
       D.guardarParams(); pintarProduccion();

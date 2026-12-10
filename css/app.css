@@ -565,3 +565,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--rz-foco,#9CA3AF)}
   #secCont > .card{margin-bottom:0 !important}
   #secCont table{width:100%}
 }
+
+/* Flechas para moverse entre días (Producción) */
+.btn.diaNav{min-width:40px;padding-left:10px;padding-right:10px;font-size:20px;line-height:1}
+#btnDiaHoy.diaNav{font-size:13px}
