@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.102';
+  const VERSION = 'V.2026.103';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -138,7 +138,12 @@
     const t = calc();
     const r = reg();
     $('#inFecha').value = ui.fecha;
-    $('#inFactor').value = D.estado.params.factorTemporada;
+    { // Factor: el manual, o el automático de diciembre para la venta de mañana (lo que se produce hoy).
+      const P = D.estado.params, fv = D.sumarDias(ui.fecha, 1), fa = P.factorDicAuto !== false ? C.factorDiciembre(fv) : null, inp = $('#inFactor');
+      inp.value = fa != null ? fa.toFixed(2) : P.factorTemporada; inp.disabled = fa != null;
+      inp.title = fa != null ? `Automático de diciembre: venta del ${D.fechaCorta(fv)} × ${fa.toFixed(2)}. Cada día usa su propio factor (1–7: 1.10 · 8–14: 1.15 · 15–21: 1.20 · 22–23: 0.80 · 24: 0.45 · 26–28: 0.80 · 29–30: 0.65 · 31: 0.25). Se apaga en Ajustes.` : 'Multiplica la venta promedio de todas las claves';
+      const lb = document.querySelector('label[for="inFactor"]'); if (lb) lb.textContent = fa != null ? 'Factor dic. (auto)' : 'Factor temporada';
+    }
     $('#lblDia').textContent = D.nombreDia(ui.fecha);
     $('#lblCubrir').innerHTML = rotuloCubre(t.filas, true);
 
@@ -539,6 +544,7 @@
           ${li('<b>Teórico PM hoy</b>', '<b>' + n0(f.teoricoHoy) + ' b</b>', '')}
           ${li(f.nivelado ? 'Demanda de la semana' : `Demanda de ${f.nDias} día${f.nDias > 1 ? 's' : ''}`, n0(f.demanda) + ' b')}
           ${f.pedidoBolsas > 0 ? li('De eso, pedidos especiales', '<b>' + n0(f.pedidoBolsas) + ' b</b>') : ''}
+          ${f.factorTemp && Math.abs(f.factorTemp - 1) >= 0.005 ? li('Factor de temporada' + (f.factorTempAuto ? ' (diciembre)' : ''), 'venta × ' + f.factorTemp.toFixed(2)) : ''}
           ${(f.fechasEsp || []).map((x) => li('Fecha especial ' + esc(D.fechaCorta(x.fecha)), 'venta × ' + x.factor.toFixed(2) + ' (' + (x.factor >= 1 ? '+' : '') + Math.round((x.factor - 1) * 100) + ' %)')).join('')}
           ${li(`Stock de seguridad (${p.colchon} d)`, n0(f.seguridad) + ' b')}
           ${li('Necesidad', n0(f.necesidad) + ' b')}
@@ -2204,6 +2210,8 @@
             <input type="number" id="inFijo" min="1" max="14" style="width:110px" value="${P.horizonteFijo}"></div>
           <div class="campo"><label for="inFactor2">Factor temporada</label>
             <input type="number" id="inFactor2" step="0.05" min="0" style="width:110px" value="${P.factorTemporada}"></div>
+          <div class="campo"><label for="inFactorDic">Diciembre automático</label>
+            <label style="display:flex;gap:6px;align-items:center;min-height:40px" title="Del 1 al 31 de diciembre usa el factor de cada día según 2024 y 2025 en lugar del manual"><input type="checkbox" id="inFactorDic"${P.factorDicAuto !== false ? ' checked' : ''}> 1.10 · 1.15 · 1.20 · luego baja</label></div>
           <div class="campo"><label for="inAnt">Anticipación de pedidos (d)</label>
             <input type="number" id="inAnt" min="0" max="14" style="width:110px" value="${P.pedidos.anticipacion}"></div>
         </div>
@@ -3906,6 +3914,7 @@
         else if (id === 'inCorte') P.cortePorProduccion = Math.max(1, Number(e.target.value) || 1);
         else if (id === 'inFijo') P.horizonteFijo = Math.max(1, Number(e.target.value) || 1);
         else if (id === 'inFactor2') P.factorTemporada = Math.max(0, Number(e.target.value) || 1);
+        else if (id === 'inFactorDic') P.factorDicAuto = !!e.target.checked;
         else if (id === 'inAnt') P.pedidos.anticipacion = Math.max(0, Math.round(Number(e.target.value) || 0));
         /* La referencia se guarda en el domingo de esa semana, así da igual
            qué día del rango se elija. */

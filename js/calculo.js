@@ -146,8 +146,21 @@
     const fila = estado.prom[clave] || [];
     const base = Number(fila[D.indiceDia(iso)]) || 0;
     const cal = params.calendario[D.indiceDia(iso)] || {};
-    return base * (Number(params.factorTemporada) || 1) * (Number(cal.factor) || 1) * factorEsp(clave, iso);
+    return base * factorTemporadaDe(params, iso) * (Number(cal.factor) || 1) * factorEsp(clave, iso);
   };
+  /* Factor de temporada automático de diciembre: venta real de cada día de diciembre 2024 y 2025 entre el
+     promedio del mismo día de la semana de las 4 semanas anteriores (bodega + despacho, todas las claves).
+     Con «Automático en diciembre» activo (por defecto) reemplaza al factor manual del 1 al 31 de diciembre. */
+  const FACTOR_DIC = [[1, 7, 1.10], [8, 14, 1.15], [15, 21, 1.20], [22, 23, 0.80], [24, 24, 0.45], [26, 28, 0.80], [29, 30, 0.65], [31, 31, 0.25]];
+  function factorDiciembre(iso) {
+    if (!iso || iso.slice(5, 7) !== '12') return null;
+    const d = +iso.slice(8, 10), t = FACTOR_DIC.find(([a, b]) => d >= a && d <= b);
+    return t ? t[2] : null;
+  }
+  function factorTemporadaDe(params, iso) {
+    if (params.factorDicAuto !== false) { const f = factorDiciembre(iso); if (f != null) return f; }
+    return Number(params.factorTemporada) || 1;
+  }
   /* Fechas especiales (Centro de Control › Tendencias): cuánto se mueve la venta de la clave ese día
      según el historial (Día de la Madre, Ceniza, Cuaresma…). 1 si no hay fecha o está apagada. */
   const factorEsp = (clave, iso) => { try { return raiz.RZEventos ? (Number(raiz.RZEventos.factorClave(clave, iso)) || 1) : 1; } catch (_) { return 1; } };
@@ -258,6 +271,7 @@
     const ventas = offs.map((d) => (nivelado ? demNiv(D.sumarDias(fecha, d))
       : demandaDe(estado, params, clave, D.sumarDias(fecha, d), hoyReal)));
     const demandaVenta = offs.reduce((a, d) => a + ventaDe(estado, params, clave, D.sumarDias(fecha, d)), 0);
+    const fT = D.sumarDias(fecha, offs[0] || 1), factorTemp = factorTemporadaDe(params, fT), factorTempAuto = params.factorDicAuto !== false && factorDiciembre(fT) != null;
     const fechasEsp = [0, ...offs].map((d) => { const iso = D.sumarDias(fecha, d); return { fecha: iso, factor: factorEsp(clave, iso) }; }).filter((x) => Math.abs(x.factor - 1) >= 0.005);
 
     /* Los pedidos del horizonte ya van dentro de `ventas`; los de más allá se
@@ -357,7 +371,7 @@
       pedUrgentes, faltaPedido, anticipacion: anticipacionDe(params, clave),
       necesidad, topeVida, cobMax, vidaUtil: vu, minDespacho, colchon,
       objetivoDias: nDias + colchon, nivelado, nivelDia,
-      sugeridoB, sugeridoQQcrudo, sugeridoQQ, tempQQ, sugeridoNormalQQ, fechasEsp,
+      sugeridoB, sugeridoQQcrudo, sugeridoQQ, tempQQ, sugeridoNormalQQ, fechasEsp, factorTemp, factorTempAuto,
       asign, decididoQQ, decididoB, bajoLote,
       ventaManana, teoricoManana, cobertura, alerta,
     };
@@ -655,6 +669,7 @@
   }
 
   const api = {
+    factorTemporadaDe, factorDiciembre, FACTOR_DIC,
     redondea, alMultiploArriba, alMultiploAbajo, politica, vidaUtil, produceEse,
     diasACubrir, offsetsACubrir, tramoCalendario, matrizDesdeCalendario, matrizDe,
     ventaDe, demandaDe, pedidosDe, pedidosUrgentes, anticipacionDe, proximaCorrida, bolsasDe,
