@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script>/* Versión de la app: el Centro de Control la muestra junto al nombre. */(function(){var V='V.2026.100';function m(){try{if(parent!==window)parent.postMessage({tipo:'cc:version',version:V},'*')}catch(_){}}addEventListener('message',function(e){if(e.data&&(e.data.tipo==='cc:pedirVersion'||e.data.tipo==='cc:mostrar'))m()});if(document.readyState==='loading')addEventListener('DOMContentLoaded',m);else m();})();</script>
+<script>/* Versión de la app: el Centro de Control la muestra junto al nombre. */(function(){var V='V.2026.101';function m(){try{if(parent!==window)parent.postMessage({tipo:'cc:version',version:V},'*')}catch(_){}}addEventListener('message',function(e){if(e.data&&(e.data.tipo==='cc:pedirVersion'||e.data.tipo==='cc:mostrar'))m()});if(document.readyState==='loading')addEventListener('DOMContentLoaded',m);else m();})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0D0F12">
@@ -59,14 +59,14 @@
           <label for="inFecha">Día a producir</label>
           <div style="display:flex;gap:6px;align-items:center">
             <button type="button" class="btn sec diaNav" id="btnDiaAnt" title="Día anterior" aria-label="Día anterior">‹</button>
-            <input type="date" id="inFecha" style="min-width:168px">
+            <input type="date" id="inFecha" style="width:150px;min-width:0">
             <button type="button" class="btn sec diaNav" id="btnDiaSig" title="Día siguiente" aria-label="Día siguiente">›</button>
             <button type="button" class="btn sec diaNav" id="btnDiaHoy" title="Ir a mañana (el día que normalmente se produce)" style="font-size:13px">Mañana</button>
           </div>
         </div>
         <div class="campo">
           <label for="inFactor">Factor temporada</label>
-          <input type="number" id="inFactor" step="0.05" min="0" style="width:112px">
+          <input type="number" id="inFactor" step="0.05" min="0" style="width:84px">
         </div>
         <div class="campo">
           <label>&nbsp;</label>
@@ -74,23 +74,23 @@
         </div>
         <div class="campo">
           <label>&nbsp;</label>
-          <button class="btn sec" id="btnLimpiar" type="button">Borrar reparto</button>
+          <button class="btn sec chico" id="btnLimpiar" type="button">Borrar reparto</button>
         </div>
         <div class="campo">
           <label>&nbsp;</label>
-          <button class="btn ghost" id="btnFotoZ2" type="button">Leer producción Z2</button>
+          <button class="btn ghost chico" id="btnFotoZ2" type="button">Leer producción Z2</button>
         </div>
         <div class="campo">
           <label>&nbsp;</label>
-          <button class="btn ghost" id="btnResumen" type="button">Resumen del día</button>
+          <button class="btn ghost chico" id="btnResumen" type="button">Resumen del día</button>
         </div>
         <div class="campo">
           <label>&nbsp;</label>
-          <button class="btn ghost" id="btnTraslado" type="button">Traslados a Zona 2</button>
+          <button class="btn ghost chico" id="btnTraslado" type="button">Traslados a Zona 2</button>
         </div>
         <div class="campo">
           <label>&nbsp;</label>
-          <button class="btn ghost" id="btnProdQr" type="button">Código QR</button>
+          <button class="btn ghost chico" id="btnProdQr" type="button">Código QR</button>
         </div>
         <div class="campo" style="margin-left:auto;align-items:flex-end">
           <label id="lblDia">&nbsp;</label>
