@@ -34,9 +34,11 @@
     const necAM = conMargen(prodAM);
     const necPM = conMargen(prodPM);
     const n = Number(oh) || 0;
-    const sobra = Math.max(0, n - necAM);
-    const empAM = alDiez(necAM - n);
-    const empPM = alDiez(necPM - sobra);
+    /* El OH ya impreso se descuenta primero del empaque de la mañana siguiente (empPM = «Empaque <día+1> AM»)
+       y lo que no quepa ahí, del empaque de la tarde de hoy (empAM = «Empaque <día> PM»). */
+    const sobra = Math.max(0, n - necPM);
+    const empPM = alDiez(necPM - n);
+    const empAM = alDiez(necAM - sobra);
     return { prodAM, prodPM, empAM, empPM, total: empAM + empPM };
   }
 
@@ -56,5 +58,5 @@
      teléfono la compara con la suya: como el archivo es el mismo en las dos,
      sólo puede diferir si alguien cambió una y no copió la otra, que es
      justo lo que hay que cachar. Se sube cuando cambia la fórmula. */
-  window.HojaCalc = { fila, mu1, alDiez, MULT, VERSION: 'C1' };
+  window.HojaCalc = { fila, mu1, alDiez, MULT, VERSION: 'C2' };
 }());

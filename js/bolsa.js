@@ -385,17 +385,19 @@
           empAM: 0, empPM: 0, total: 0 };
       }
       /* Primero el colchón sobre lo producido, y de ahí sale el OH, que ya
-         está impreso: del día completo, primero contra la mañana y, si no cabe
-         entero ahí, el resto contra la tarde. */
+         está impreso: primero contra el empaque de la mañana siguiente y, si no
+         cabe entero ahí, el resto contra el empaque de la tarde de hoy. */
       /* A bolsas enteras antes de redondear a la decena: 5.100 × 1,1 da
          5.610,000000000001 en coma flotante, y con el techo esa basura se
          convertía en una decena entera de más. */
       const conMargen = (n) => Math.round(n * (1 + margen / 100));
       const necAM = conMargen(prodAM);
       const necPM = conMargen(prodPM);
-      const sobra = Math.max(0, oh - necAM);
-      const empAM = alDiez(necAM - oh);
-      const empPM = alDiez(necPM - sobra);
+      /* El OH ya impreso se descuenta primero del empaque de la mañana siguiente (empPM = «Empaque <día+1> AM»)
+         y lo que no quepa ahí, del empaque de la tarde de hoy (empAM = «Empaque <día> PM»). */
+      const sobra = Math.max(0, oh - necPM);
+      const empPM = alDiez(necPM - oh);
+      const empAM = alDiez(necAM - sobra);
       return { ...f, oh, qq, qqAM, qqPM, prodAM, prodPM, margen,
         empAM, empPM, total: empAM + empPM };
     });
