@@ -105,7 +105,7 @@
       porTurnoTotal,
       total: Math.round(filas.reduce((a, f) => a + f.total, 0) * 100) / 100,
       dia: D.nombreDia(fecha),
-      fechaLarga: (() => { const d = D.desdeISO(fecha); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; })(),
+      fechaLarga: D.fechaLarga(fecha),
     };
   }
 

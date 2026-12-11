@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.103';
+  const VERSION = 'V.2026.104';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -342,9 +342,8 @@
     const el = $('#diaTrab');
     if (!el || !ui.fecha) return;
     const f = ui.fecha;
-    const [a, m, d] = f.split('-');
     $('#diaTrabFecha').textContent = `${D.nombreDia(f).replace('MIERCOLES', 'MIÉRCOLES')
-      .replace('SABADO', 'SÁBADO')} ${d}/${m}/${a}`;
+      .replace('SABADO', 'SÁBADO')} ${D.fechaLarga(f)}`;
     const dif = Math.round((D.desdeISO(f) - D.desdeISO(D.hoyISO())) / 86400000);
     const txt = dif === 0 ? 'HOY' : dif === 1 ? 'MAÑANA' : dif === -1 ? 'AYER'
       : dif > 1 ? `EN ${dif} DÍAS` : `HACE ${-dif} DÍAS`;
@@ -862,13 +861,13 @@
     const nuevo = aplicado === prom._u;
     const inf = PC.guardado().aplicadoInfo;
     const banner = inf && inf.cuando ? (inf.deshecho
-      ? `<div class="aviso warn" style="margin:8px 0"><b>Se deshizo</b> el promedio aplicado el ${esc(new Date(inf.cuando).toLocaleString('es-GT'))}. Están los promedios de antes; puedes volver a aplicarlo con el botón.</div>`
-      : `<div class="aviso ok" style="margin:8px 0"><b>Promedio aplicado${inf.auto ? ' automáticamente' : ''}</b> el ${esc(new Date(inf.cuando).toLocaleString('es-GT'))}${inf.desde ? ` · venta del ${esc(D.fechaCorta(inf.desde))} al ${esc(D.fechaCorta(inf.hasta))}` : ''} · ${n0(inf.cambian != null ? inf.cambian : inf.n)} claves cambiaron. ${inf.antes ? '<button class="btn sec mini" type="button" id="btnPromCrudosDeshacer">Deshacer</button>' : ''}</div>`) : '';
+      ? `<div class="aviso warn" style="margin:8px 0"><b>Se deshizo</b> el promedio aplicado el ${esc(D.fechaHora(inf.cuando))}. Están los promedios de antes; puedes volver a aplicarlo con el botón.</div>`
+      : `<div class="aviso ok" style="margin:8px 0"><b>Promedio aplicado${inf.auto ? ' automáticamente' : ''}</b> el ${esc(D.fechaHora(inf.cuando))}${inf.desde ? ` · venta del ${esc(D.fechaCorta(inf.desde))} al ${esc(D.fechaCorta(inf.hasta))}` : ''} · ${n0(inf.cambian != null ? inf.cambian : inf.n)} claves cambiaron. ${inf.antes ? '<button class="btn sec mini" type="button" id="btnPromCrudosDeshacer">Deshacer</button>' : ''}</div>`) : '';
     const celda = (a, b) => { const d = b - a; return `<td class="num">${n0(b)}${a !== b ? `<span class="mini" style="color:${d > 0 ? 'var(--ok, #00d98a)' : 'var(--warn, #f5b301)'}">${d > 0 ? '+' : ''}${n0(d)}</span>` : ''}</td>`; };
     const cambian = claves.filter((p) => (D.estado.prom[p.clave] || [0, 0, 0, 0, 0, 0, 0]).some((v, i) => Math.round(v || 0) !== porClave[p.clave].fila[i])).length;
     box.innerHTML = `<div class="card" style="margin-bottom:14px"><h3>Promedios de los crudos semanales</h3>
       <p class="sub">Despacho de ${esc(D.fechaCorta(prom.desde))} a ${esc(D.fechaCorta(prom.hasta))} (${esc((prom.archivos || []).join(', '))}), ${prom.origen === 'Documentos' ? 'calculado en Documentos' : 'leído en Pedidos'} el
-        ${esc(new Date(prom.cargado).toLocaleString('es-GT'))}. Suma de las 4 semanas por día de «Verificado Fecha», con cambios y reposiciones,
+        ${esc(D.fechaHora(prom.cargado))}. Suma de las 4 semanas por día de «Verificado Fecha», con cambios y reposiciones,
         ÷ días de ese día de la semana en que salió cada código (como AJ de PROM_VD). Las presentaciones se juntan en su clave madre.</p>
       ${banner}
       <div class="fila"><button class="btn" type="button" id="btnPromCrudosAplicar" ${cambian ? '' : 'disabled'}>${nuevo && !cambian ? 'Aplicados' : `Aplicar a ${n0(cambian)} claves`}</button>
@@ -2071,8 +2070,7 @@
     const t = new Date(iso);
     if (Number.isNaN(t.getTime())) return 'sin fecha';
     const f = D.aISO(t);
-    const [a, m, d] = f.split('-');
-    return `${D.nombreDia(f)} ${d}/${m}/${a} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    return `${D.nombreDia(f)} ${D.fechaLarga(f)} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
   }
 
   /** Pone unos parámetros guardados como los de ahora, después de preguntar. */
@@ -3095,7 +3093,7 @@
         ? 'Este despliegue no trae el módulo de sincronización. Hace falta publicarlo en Vercel con un almacén Blob; los pasos están en SINCRONIZAR.md.'
         : 'Apagada. Enciéndela y escribe la misma clave en los dos equipos.');
     } else {
-      partes.push(u ? `Última vez: <b>${esc(new Date(u).toLocaleString('es-GT'))}</b>.` : 'Todavía no se ha sincronizado.');
+      partes.push(u ? `Última vez: <b>${esc(D.fechaHora(u))}</b>.` : 'Todavía no se ha sincronizado.');
       partes.push(`${n} de 2,000 guardados este mes.`);
       if (n >= S.TOPE_AVISO) partes.push('<b class="neg">Vas cerca del límite del plan gratis.</b>');
     }

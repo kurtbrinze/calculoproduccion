@@ -189,7 +189,7 @@
     const R = window.Resumen, COL = R.COL;
     const p = plan(fecha);
     const d = D.desdeISO(fecha);
-    const larga = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const larga = D.fechaLarga(fecha);
 
     const ANCHO = 560, TIT = 34, CAB = 26, FILA = 26, SUB = 28;
     const filas = p.camiones.reduce((a, c) => a + Math.max(1, c.carga.length) + 1, 0)
