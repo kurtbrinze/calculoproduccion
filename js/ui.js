@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.104';
+  const VERSION = 'V.2026.105';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -88,28 +88,50 @@
      la tarjeta muestra: QQ por planta y, en cada una, por turno con sus
      claves. Se reescribe sólo si cambió algo. */
   let resumenPrevio = '';
-  function publicarResumen(t, sug, dec, faltan) {
-    try {
-      const plantas = D.PLANTAS.map((p) => {
-        const v = t.plantas[p.id];
-        const turnos = Object.values(t.turnos)
-          .filter((x) => x.planta === p.id && (x.usado > 0 || x.activo))
-          .map((x) => ({
-            nombre: x.nombre, momento: x.momento, usado: x.usado, tope: x.tope, activo: x.activo,
-            claves: t.filas.map((f) => ({ clave: f.clave, qq: Number(f.asign[x.id]) || 0 }))
-              .filter((c) => c.qq > 0).sort((a, b) => b.qq - a.qq),
-          }));
-        return { id: p.id, nombre: p.nombre, trabaja: v.trabaja, sugerido: v.sugerido,
-          decidido: v.decidido, tope: v.tope, turnos };
-      });
-      const datos = { fecha: ui.fecha, sugerido: sug, decidido: dec, faltantes: faltan, plantas };
-      const firma = JSON.stringify(datos);
-      if (firma === resumenPrevio) return;
-      resumenPrevio = firma;
-      const msg = { v: 1, app: 'produccion', actualizado: new Date().toISOString(), datos };
-      localStorage.setItem('cc.insight.produccion', JSON.stringify(msg));
-      if (window.parent !== window) window.parent.postMessage({ tipo: 'cc:insight', id: 'produccion', insight: msg }, '*');
-    } catch (_) { /* el resumen nunca debe romper la pantalla */ }
+  /* Lo de un día para la tarjeta: QQ por planta y, en cada una, por turno con sus claves. */
+  function diaResumen(t, fecha) {
+    const plantas = D.PLANTAS.map((p) => {
+      const v = t.plantas[p.id];
+      const turnos = Object.values(t.turnos)
+        .filter((x) => x.planta === p.id && (x.usado > 0 || x.activo))
+        .map((x) => ({
+          nombre: x.nombre, momento: x.momento, usado: x.usado, tope: x.tope, activo: x.activo,
+          claves: t.filas.map((f) => ({ clave: f.clave, qq: Number(f.asign[x.id]) || 0 }))
+            .filter((c) => c.qq > 0).sort((a, b) => b.qq - a.qq),
+        }));
+      return { id: p.id, nombre: p.nombre, trabaja: v.trabaja, sugerido: v.sugerido,
+        decidido: v.decidido, tope: v.tope, turnos };
+    });
+    return { fecha,
+      sugerido: t.filas.reduce((a, f) => a + f.sugeridoQQ, 0),
+      decidido: t.filas.reduce((a, f) => a + f.decididoQQ, 0),
+      faltantes: t.filas.filter((f) => f.alerta === 'FALTANTE').length, plantas };
+  }
+  /* La tarjeta del Centro navega por días: se manda de 3 días atrás a 4 adelante (y el día que se ve aquí).
+     Se calcula sin crear registros nuevos y un momento después de pintar, para no frenar la pantalla. */
+  let tSerie = null;
+  function publicarResumen(t) {
+    clearTimeout(tSerie);
+    const fUi = ui.fecha, actual = diaResumen(t, fUi);
+    tSerie = setTimeout(() => {
+      try {
+        const hoy = D.hoyISO(), fs = new Set([fUi]);
+        for (let k = -3; k <= 4; k++) fs.add(D.sumarDias(hoy, k));
+        const serie = [...fs].sort().map((f) => {
+          if (f === fUi) return actual;
+          const existia = !!D.estado.dias[f];
+          try { return diaResumen(C.calcularTodo(D.estado, D.registro(f), f), f); }
+          finally { if (!existia) delete D.estado.dias[f]; }
+        });
+        const datos = { ...actual, serie };
+        const firma = JSON.stringify(datos);
+        if (firma === resumenPrevio) return;
+        resumenPrevio = firma;
+        const msg = { v: 2, app: 'produccion', actualizado: new Date().toISOString(), datos };
+        localStorage.setItem('cc.insight.produccion', JSON.stringify(msg));
+        if (window.parent !== window) window.parent.postMessage({ tipo: 'cc:insight', id: 'produccion', insight: msg }, '*');
+      } catch (_) { /* el resumen nunca debe romper la pantalla */ }
+    }, 700);
   }
 
   /* Aviso de fechas especiales (Tendencias): el día de producción y los 3 siguientes. Con el cheque,
@@ -238,7 +260,7 @@
         ui.sinCupo.map((x) => `${x.clave} ${n2(x.qq)} qq`).join(' · ')
         + '. Se puede subir un tope en Parámetros, mover claves a otro turno, o dejarlo así y vigilar la cobertura.']);
     }
-    publicarResumen(t, sug, dec, faltan);
+    publicarResumen(t);
     $('#avisosProd').innerHTML = av.map(([c, h, p]) => `<div class="aviso ${c}"><h4>${esc(h)}</h4><p>${esc(p)}</p></div>`).join('');
 
     // --- una tabla por área de producción ---
