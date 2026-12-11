@@ -38,6 +38,8 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
     return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
   };
+  /* En pantalla: 11/DIC/2026 (el título de la hoja de Excel sigue en dd/mm/aaaa). */
+  const fechaTxt = (iso) => (window.Datos && window.Datos.fechaLarga ? window.Datos.fechaLarga(iso) : ddmmaaaa(iso));
 
   const cfg = (k, d = '') => { try { return localStorage.getItem('panprod_' + k) ?? d; } catch (_) { return d; } };
   const setCfg = (k, v) => { try { localStorage.setItem('panprod_' + k, v); } catch (_) {} };
@@ -367,8 +369,8 @@ Incluye TODAS las claves de ambas listas, en el mismo orden, aunque su valor sea
         });
         st.leido = true; st.blob = null;
         pintar();
-        decir(`Listo. Fecha del conteo: ${st.fecha ? ddmmaaaa(st.fecha) : 'falta'} (la del campo «Fecha de la hoja»)`
-          + (leida && leida !== st.fecha ? `. Ojo: en la foto se lee ${ddmmaaaa(leida)}.` : '.'), !!(leida && leida !== st.fecha));
+        decir(`Listo. Fecha del conteo: ${st.fecha ? fechaTxt(st.fecha) : 'falta'} (la del campo «Fecha de la hoja»)`
+          + (leida && leida !== st.fecha ? `. Ojo: en la foto se lee ${fechaTxt(leida)}.` : '.'), !!(leida && leida !== st.fecha));
         if (!st.fecha) q('#lFecha').focus();
       } catch (err) {
         decir('No se pudo leer: ' + err.message, true);
@@ -383,7 +385,7 @@ Incluye TODAS las claves de ambas listas, en el mismo orden, aunque su valor sea
     function fechaOk() {
       if (!st.fecha) { decir('Falta la fecha de la hoja.', true); q('#lFecha').focus(); return false; }
       const hoy = hoyLocal();
-      if (st.fecha !== hoy && !confirm(`La fecha de la hoja es ${ddmmaaaa(st.fecha)} y hoy es ${ddmmaaaa(hoy)}.\n\n¿Grabar el conteo con fecha ${ddmmaaaa(st.fecha)}?\n\nCancelar para corregir la fecha.`)) {
+      if (st.fecha !== hoy && !confirm(`La fecha de la hoja es ${fechaTxt(st.fecha)} y hoy es ${fechaTxt(hoy)}.\n\n¿Grabar el conteo con fecha ${fechaTxt(st.fecha)}?\n\nCancelar para corregir la fecha.`)) {
         decir('Corrige la «Fecha de la hoja» y vuelve a grabar.', true); q('#lFecha').focus(); return false;
       }
       return true;
@@ -464,6 +466,6 @@ Incluye TODAS las claves de ambas listas, en el mismo orden, aunque su valor sea
   window.Lector = {
     abrir, cfg, setCfg, MODELO, PAN_BLANCO, PASTEL, HOJAS,
     // el motor, que reusa el lector de producción de Zona 2
-    reducir, enviar, parseJson, num, fmt, esc, ddmmaaaa,
+    reducir, enviar, parseJson, num, fmt, esc, ddmmaaaa, fechaTxt,
   };
 })();

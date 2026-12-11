@@ -470,7 +470,7 @@
   function fechasHoja(fecha) {
     const p = fechaProd(fecha);
     const d = D.desdeISO(fecha);
-    const larga = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const larga = D.fechaLarga(fecha);
     return {
       prod: D.fechaCorta(p),
       prev: D.fechaCorta(fechaPrevia(fecha)),
@@ -539,9 +539,7 @@
   const nOrden = (v) => (!v ? '' : Math.round(v).toLocaleString('es-GT'));
 
   function tituloOrden(fecha) {
-    const d = D.desdeISO(fecha);
-    return `${D.nombreDia(fecha)}  ${String(d.getDate()).padStart(2, '0')}/`
-      + `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    return `${D.nombreDia(fecha)}  ${D.fechaLarga(fecha)}`;
   }
 
   /** Cuarto de carta vertical: el tamaño que se lleva en la mano. */

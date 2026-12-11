@@ -12,7 +12,7 @@
   'use strict';
   const D = window.Datos;
   const L = window.Lector;
-  const esc = L.esc, num = L.num, fmt = L.fmt, ddmmaaaa = L.ddmmaaaa;
+  const esc = L.esc, num = L.num, fmt = L.fmt, ddmmaaaa = L.fechaTxt || L.ddmmaaaa;
 
   const SISTEMA = 'Eres un transcriptor de hojas de producción de panadería. Tu única tarea es copiar números manuscritos con exactitud literal. Un número mal copiado hace que la panadería produzca de más o de menos, así que ante la duda marcas la celda como dudosa en lugar de adivinar.';
 

@@ -1004,10 +1004,17 @@
   /* Lunes = 0, para indexar DIAS sin sorpresas de zona horaria. */
   const indiceDia = (iso) => (desdeISO(iso).getDay() + 6) % 7;
   const nombreDia = (iso) => DIAS[indiceDia(iso)];
+  /* Fechas en pantalla y reportes con el mes en letras: 11/DIC/2026 (los datos siguen en aaaa-mm-dd;
+     los Excel y los nombres de archivo no cambian). */
+  const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
   const fechaCorta = (iso) => {
     const f = desdeISO(iso);
-    return `${DIAS[indiceDia(iso)].slice(0, 3)} ${f.getDate()}/${f.getMonth() + 1}`;
+    return `${DIAS[indiceDia(iso)].slice(0, 3)} ${f.getDate()}/${MESES[f.getMonth()]}`;
   };
+  /** aaaa-mm-dd → 11/DIC/2026 */
+  const fechaLarga = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${MESES[+m[2] - 1]}/${m[1]}` : ''; };
+  /** Un momento (Date, número o texto) → 11/DIC/2026 10:52 */
+  const fechaHora = (t) => { const d = t instanceof Date ? t : new Date(t); if (Number.isNaN(d.getTime())) return ''; const p = (n) => String(n).padStart(2, '0'); return `${p(d.getDate())}/${MESES[d.getMonth()]}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
   // ---------- registro del día ----------
   /*  invPM     = conteo de cierre de ESE día (el de la foto)
@@ -1513,7 +1520,7 @@
     PRESENTACIONES, presentaciones, presentacionDe, presentacionesPorUso, ORDEN_PREVENTA, DIAS_ARCHIVO,
     presentacionesActivas, equivalenciaDe, clavesSinEquivalencia, guardarPresentacion,
     misDefecto, fijarDefecto, borrarDefecto, hayDefecto, copiasParams, guardarCopiaParams, ESQUEMA,
-    hoyISO, desdeISO, aISO, sumarDias, indiceDia, nombreDia, fechaCorta,
+    hoyISO, desdeISO, aISO, sumarDias, indiceDia, nombreDia, fechaCorta, fechaLarga, fechaHora, MESES,
     registro, registroVacio, migrar, diaPrevio, produccionDe, turnosDe, porTurnoDe, porPlantaDe,
     aplicarDiferenciados, piso,
     num, vacio, matrizValida, matrizVacia,
