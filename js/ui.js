@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.107';
+  const VERSION = 'V.2026.108';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -80,6 +80,16 @@
      registrar el paro, y se puede corregir a mano. */
   const PARO_TIPOS = ['Mecánica', 'Eléctrica', 'Materia prima', 'Personal', 'Otra'];
   const parosDe = (r) => Object.values((r && r.paros) || {}).sort((a, b) => String(a.desde || '').localeCompare(String(b.desde || '')) || a.ts - b.ts);
+  /* Paros que vienen de días anteriores y siguen ese día (rango de fechas). Se guardan en su primer día. */
+  function parosQueSiguen(fecha) {
+    const out = [], lim = D.sumarDias(fecha, -62);
+    Object.keys(D.estado.dias || {}).forEach((f) => {
+      if (f >= fecha || f < lim) return;
+      Object.values((D.estado.dias[f] || {}).paros || {}).forEach((p) => { if (p.fechaFin && p.fechaFin >= fecha) out.push({ ...p, origen: f }); });
+    });
+    return out;
+  }
+  const rangoParo = (p, origen) => (p.fechaFin && p.fechaFin > origen ? `${D.fechaCorta(origen)} al ${D.fechaCorta(p.fechaFin)}` : '');
   function recorteParo(r, p, t) {
     const rend = {}; ((t && t.filas) || []).forEach((f) => { rend[f.clave] = f.rend; });
     const filas = Object.entries(p.programado || {}).filter(([, q]) => Number(q) > 0).map(([c, q]) => {
@@ -89,12 +99,14 @@
     return { filas, prog: filas.reduce((a, f) => a + f.prog, 0), prod: filas.reduce((a, f) => a + f.prod, 0), rec: filas.reduce((a, f) => a + f.rec, 0) };
   }
   function parosPlantaHTML(r, planta, t) {
-    const ps = parosDe(r).filter((p) => p.planta === planta); if (!ps.length) return '';
+    const ps = parosDe(r).filter((p) => p.planta === planta), sig = parosQueSiguen(ui.fecha).filter((p) => p.planta === planta);
+    if (!ps.length && !sig.length) return '';
     const rec = ps.reduce((a, p) => a + recorteParo(r, p, t).rec, 0);
-    return `<span class="chip falta paro-pl" title="${esc(ps.map((p) => (D.TURNOS.find((x) => x.id === p.turno) || {}).nombre + ': ' + p.falla).join(' · '))}">⚠ ${ps.length === 1 ? '1 paro' : ps.length + ' paros'} · recorte ${n2(rec)} QQ</span>`;
+    const todos = ps.concat(sig), n = todos.length;
+    return `<span class="chip falta paro-pl" title="${esc(todos.map((p) => (D.TURNOS.find((x) => x.id === p.turno) || {}).nombre + ': ' + p.falla).join(' · '))}">⚠ ${n === 1 ? '1 paro' : n + ' paros'}${ps.length ? ` · recorte ${n2(rec)} QQ` : ' · sigue de días anteriores'}</span>`;
   }
-  async function editarParo(turnoId, paroId) {
-    const r = reg(), t = ui.calcParos || calc();
+  async function editarParo(turnoId, paroId, origen) {
+    const fOrig = origen || ui.fecha, r = D.registro(fOrig), t = fOrig === ui.fecha ? (ui.calcParos || calc()) : null;
     const previo = paroId ? (r.paros || {})[paroId] : null;
     const tid = previo ? previo.turno : turnoId;
     const tu = D.TURNOS.find((x) => x.id === tid) || { nombre: tid };
@@ -104,7 +116,7 @@
     const claves = D.claves().filter((c) => (suyas.length ? suyas.includes(c) : D.puedeEnTurno(c, tid)) || Number(((r.turnos || {})[c] || {})[tid]) > 0 || (previo && Number((previo.programado || {})[c]) > 0));
     let prog = previo ? { ...previo.programado } : {};
     if (!previo) claves.forEach((c) => { const v = Number(((r.turnos || {})[c] || {})[tid]) || 0; if (v > 0) prog[c] = v; });
-    let datos = { tipo: previo ? previo.tipo : 'Mecánica', desde: previo ? previo.desde || '' : '', hasta: previo ? previo.hasta || '' : '', falla: previo ? previo.falla : '' };
+    let datos = { tipo: previo ? previo.tipo : 'Mecánica', desde: previo ? previo.desde || '' : '', hasta: previo ? previo.hasta || '' : '', falla: previo ? previo.falla : '', fechaFin: previo ? previo.fechaFin || fOrig : fOrig };
     for (;;) {
       const con = claves.filter((c) => Number(prog[c]) > 0), sin = claves.filter((c) => !(Number(prog[c]) > 0));
       const rc = previo ? recorteParo(r, { ...previo, programado: prog }, t) : null;
@@ -113,11 +125,14 @@
           + (previo ? `<td class="num">${x ? n2(x.prod) : ''}</td><td class="num${x && x.rec > 0 ? ' neg' : ''}">${x ? n2(x.rec) : ''}</td><td class="num">${x && x.bolsas != null ? n0(x.bolsas) : ''}</td>` : '') + '</tr>'; };
       const cab = `<tr><th class="l">Clave</th><th>Programado QQ</th>${previo ? '<th>Producido QQ</th><th>Recorte QQ</th><th>Recorte bolsas</th>' : ''}</tr>`;
       const cuerpo = `<div class="paro-form">
-        <p class="dim" style="margin:0 0 10px">${esc(tu.nombre)} · ${esc(plNom)} · ${esc(D.fechaCorta(ui.fecha))}. ${previo ? 'Producido es lo decidido de este turno hoy.' : 'Lo programado se toma de lo decidido de este turno; corrígelo si ya cambiaste lo decidido a lo producido.'}</p>
+        <p class="dim" style="margin:0 0 10px">${esc(tu.nombre)} · ${esc(plNom)} · ${esc(D.fechaCorta(fOrig))}. ${previo ? 'Producido es lo decidido de este turno el ' + esc(D.fechaCorta(fOrig)) + ' (primer día del paro).' : 'Lo programado se toma de lo decidido de este turno; corrígelo si ya cambiaste lo decidido a lo producido.'}</p>
         <div class="fila" style="gap:10px;flex-wrap:wrap">
           <label class="campo">Tipo de falla<select id="paroTipo">${PARO_TIPOS.map((x) => `<option${x === datos.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
-          <label class="campo">Desde<input type="time" id="paroDesde" value="${esc(datos.desde)}"></label>
-          <label class="campo">Hasta<input type="time" id="paroHasta" value="${esc(datos.hasta)}"></label>
+        </div>
+        <div class="fila" style="gap:10px;flex-wrap:wrap;margin-top:8px;align-items:flex-end">
+          <label class="campo">Desde<span class="paro-fh"><input type="date" value="${fOrig}" disabled title="El paro se registra en el día en que empezó"><input type="time" id="paroDesde" value="${esc(datos.desde)}"></span></label>
+          <label class="campo">Hasta<span class="paro-fh"><input type="date" id="paroFechaFin" value="${esc(datos.fechaFin)}" min="${fOrig}"><input type="time" id="paroHasta" value="${esc(datos.hasta)}"></span></label>
+          <span class="dim" style="font-size:.78rem;padding-bottom:8px">Si la falla siguió otros días, pon el último día: el paro se ve en cada día del rango.</span>
         </div>
         <label class="campo" style="margin-top:10px">Falla técnica<textarea id="paroFalla" rows="3" placeholder="Qué pasó, qué máquina, qué se hizo">${esc(datos.falla)}</textarea></label>
         <p id="paroErr" class="neg" style="margin:6px 0 0" hidden>Escribe la falla.</p>
@@ -126,11 +141,12 @@
       </div>`;
       const v = await preguntar(previo ? 'Paro de producción' : 'Registrar paro de producción', cuerpo, 'Guardar', previo ? 'Borrar paro' : null);
       const leer = () => {
-        datos = { tipo: $('#paroTipo').value, desde: $('#paroDesde').value, hasta: $('#paroHasta').value, falla: $('#paroFalla').value.trim() };
+        const ff = $('#paroFechaFin').value;
+        datos = { tipo: $('#paroTipo').value, desde: $('#paroDesde').value, hasta: $('#paroHasta').value, falla: $('#paroFalla').value.trim(), fechaFin: ff && ff > fOrig ? ff : fOrig };
         const np = {}; document.querySelectorAll('#modalCuerpo [data-paro-q]').forEach((i) => { const q = Number(i.value); if (i.value !== '' && q > 0) np[i.dataset.paroQ] = q; }); prog = np;
       };
       if (v === 'otro') {
-        if (await preguntar('Borrar paro', `<p>Se borra el apunte del paro de ${esc(tu.nombre)} del ${esc(D.fechaCorta(ui.fecha))}. Lo decidido no cambia.</p>`, 'Borrar')) {
+        if (await preguntar('Borrar paro', `<p>Se borra el apunte del paro de ${esc(tu.nombre)} del ${esc(D.fechaCorta(fOrig))}${datos.fechaFin > fOrig ? ' al ' + esc(D.fechaCorta(datos.fechaFin)) : ''}. Lo decidido no cambia.</p>`, 'Borrar')) {
           delete r.paros[paroId]; D.guardarDias(); pintarProduccion(); aviso('Paro borrado.');
         }
         return;
@@ -140,7 +156,7 @@
       if (!datos.falla) { aviso('Escribe la falla técnica para guardar el paro.', 'warn'); continue; }
       if (!r.paros) r.paros = {};
       const id = paroId || ('p' + Date.now().toString(36));
-      r.paros[id] = { id, turno: tid, planta, programado: prog, tipo: datos.tipo, desde: datos.desde, hasta: datos.hasta, falla: datos.falla, ts: previo ? previo.ts : Date.now(), editado: Date.now() };
+      r.paros[id] = { id, turno: tid, planta, programado: prog, tipo: datos.tipo, desde: datos.desde, hasta: datos.hasta, fechaFin: datos.fechaFin, falla: datos.falla, ts: previo ? previo.ts : Date.now(), editado: Date.now() };
       D.guardarDias(); pintarProduccion();
       aviso(previo ? 'Paro actualizado.' : 'Paro registrado. Escribe en Decidido lo que de verdad se produjo.');
       return;
@@ -148,7 +164,7 @@
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-paro-nuevo],[data-paro-ver]'); if (!b) return;
-    if (b.dataset.paroNuevo) editarParo(b.dataset.paroNuevo, null); else editarParo(null, b.dataset.paroVer);
+    if (b.dataset.paroNuevo) editarParo(b.dataset.paroNuevo, null); else editarParo(null, b.dataset.paroVer, b.dataset.paroOrigen || null);
   });
   const calc = () => C.calcularTodo(D.estado, reg(), ui.fecha);
 
@@ -291,7 +307,7 @@
         <div class="barra"><i style="width:${pct}%"></i></div>
         ${x.excedido ? '<span class="chip falta" style="margin-top:7px">Pasa el tope</span>'
           : x.bajoMinimo ? `<span class="chip exceso" style="margin-top:7px">Mínimo ${n2(x.minimo)}</span>` : ''}
-        <div class="paro-fila">${parosDe(r).filter((p) => p.turno === x.id).map((p) => `<button type="button" class="chip falta" data-paro-ver="${esc(p.id)}" title="${esc(p.falla)}">⚠ Paro${p.desde ? ' ' + esc(p.desde) + (p.hasta ? '–' + esc(p.hasta) : '') : ''}</button>`).join('')}<button type="button" class="btn sec mini" data-paro-nuevo="${x.id}" title="Deja el apunte de lo programado y la falla que recortó la producción de este turno">⚠ Registrar paro</button></div>
+        <div class="paro-fila">${parosDe(r).filter((p) => p.turno === x.id).map((p) => `<button type="button" class="chip falta" data-paro-ver="${esc(p.id)}" title="${esc(p.falla)}">⚠ Paro${p.fechaFin && p.fechaFin > ui.fecha ? ' hasta ' + esc(D.fechaCorta(p.fechaFin)) : p.desde ? ' ' + esc(p.desde) + (p.hasta ? '–' + esc(p.hasta) : '') : ''}</button>`).join('')}${parosQueSiguen(ui.fecha).filter((p) => p.turno === x.id).map((p) => `<button type="button" class="chip falta" data-paro-ver="${esc(p.id)}" data-paro-origen="${p.origen}" title="${esc(p.falla)} · ${esc(rangoParo(p, p.origen))}">⚠ Paro sigue · desde ${esc(D.fechaCorta(p.origen))}</button>`).join('')}<button type="button" class="btn sec mini" data-paro-nuevo="${x.id}" title="Deja el apunte de lo programado y la falla que recortó la producción de este turno">⚠ Registrar paro</button></div>
       </div>`;
     }).join('');
 
@@ -2120,7 +2136,7 @@
   }
 
   const celda = (v) => `<td class="num ${v ? '' : 'dim'}">${v ? n2(v) : '—'}</td>`;
-  const acciones = (f) => `<td class="l">${(() => { const ps = Object.values((D.estado.dias[f] || {}).paros || {}); return ps.length ? `<span class="chip falta" title="${esc(ps.map((p) => (D.TURNOS.find((x) => x.id === p.turno) || {}).nombre + ': ' + p.falla).join(' · '))}">⚠ ${ps.length === 1 ? 'Paro' : ps.length + ' paros'}</span> ` : ''; })()}<button class="btn sec mini" data-abrir="${f}">Abrir</button>`
+  const acciones = (f) => `<td class="l">${(() => { const ps = Object.values((D.estado.dias[f] || {}).paros || {}).concat(parosQueSiguen(f)); return ps.length ? `<span class="chip falta" title="${esc(ps.map((p) => (D.TURNOS.find((x) => x.id === p.turno) || {}).nombre + ': ' + p.falla).join(' · '))}">⚠ ${ps.length === 1 ? 'Paro' : ps.length + ' paros'}</span> ` : ''; })()}<button class="btn sec mini" data-abrir="${f}">Abrir</button>`
     + `<button class="btn sec mini" data-borrar="${f}">Borrar</button></td>`;
 
   /** Descarga una sola tabla del historial. */
