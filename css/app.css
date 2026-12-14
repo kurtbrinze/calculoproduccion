@@ -581,3 +581,4 @@ input:focus,select:focus,textarea:focus{border-color:var(--rz-foco,#9CA3AF)}
 .paro-form label.campo select,.paro-form label.campo input,.paro-form label.campo textarea{font-size:.95rem;color:var(--ink)}
 .paro-form textarea{width:100%;resize:vertical;font:inherit;padding:8px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink)}
 .paro-t{width:100%;border-collapse:collapse}.paro-t th,.paro-t td{padding:4px 6px;border-bottom:1px solid var(--line)}
+.paro-fh{display:flex;gap:6px}.paro-fh input[type=date]{min-width:140px}
