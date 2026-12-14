@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.105';
+  const VERSION = 'V.2026.106';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -73,6 +73,82 @@
 
   // ---------- estado del día ----------
   const reg = () => D.registro(ui.fecha);
+
+  /* ---------- Paros de producción: falla técnica que recortó lo programado de un turno ----------
+     Sólo es un apunte del día (registro.paros). No entra a ningún cálculo: lo producido se escribe en
+     Decidido, que es lo que usa el día siguiente. Lo programado se toma de lo decidido del turno al
+     registrar el paro, y se puede corregir a mano. */
+  const PARO_TIPOS = ['Mecánica', 'Eléctrica', 'Materia prima', 'Personal', 'Otra'];
+  const parosDe = (r) => Object.values((r && r.paros) || {}).sort((a, b) => String(a.desde || '').localeCompare(String(b.desde || '')) || a.ts - b.ts);
+  function recorteParo(r, p, t) {
+    const rend = {}; ((t && t.filas) || []).forEach((f) => { rend[f.clave] = f.rend; });
+    const filas = Object.entries(p.programado || {}).filter(([, q]) => Number(q) > 0).map(([c, q]) => {
+      const prod = Number(((r.turnos || {})[c] || {})[p.turno]) || 0, rec = Math.max(0, Number(q) - prod);
+      return { clave: c, prog: Number(q), prod, rec, bolsas: rend[c] ? rec * rend[c] : null };
+    });
+    return { filas, prog: filas.reduce((a, f) => a + f.prog, 0), prod: filas.reduce((a, f) => a + f.prod, 0), rec: filas.reduce((a, f) => a + f.rec, 0) };
+  }
+  function parosPlantaHTML(r, planta, t) {
+    const ps = parosDe(r).filter((p) => p.planta === planta); if (!ps.length) return '';
+    const rec = ps.reduce((a, p) => a + recorteParo(r, p, t).rec, 0);
+    return `<span class="chip falta paro-pl" title="${esc(ps.map((p) => (D.TURNOS.find((x) => x.id === p.turno) || {}).nombre + ': ' + p.falla).join(' · '))}">⚠ ${ps.length === 1 ? '1 paro' : ps.length + ' paros'} · recorte ${n2(rec)} QQ</span>`;
+  }
+  async function editarParo(turnoId, paroId) {
+    const r = reg(), t = ui.calcParos || calc();
+    const previo = paroId ? (r.paros || {})[paroId] : null;
+    const tid = previo ? previo.turno : turnoId;
+    const tu = D.TURNOS.find((x) => x.id === tid) || { nombre: tid };
+    const planta = D.plantaDeTurno(tid), plNom = (D.PLANTAS.find((x) => x.id === planta) || {}).nombre || planta;
+    const claves = D.claves();
+    let prog = previo ? { ...previo.programado } : {};
+    if (!previo) claves.forEach((c) => { const v = Number(((r.turnos || {})[c] || {})[tid]) || 0; if (v > 0) prog[c] = v; });
+    let datos = { tipo: previo ? previo.tipo : 'Mecánica', desde: previo ? previo.desde || '' : '', hasta: previo ? previo.hasta || '' : '', falla: previo ? previo.falla : '' };
+    for (;;) {
+      const con = claves.filter((c) => Number(prog[c]) > 0), sin = claves.filter((c) => !(Number(prog[c]) > 0));
+      const rc = previo ? recorteParo(r, { ...previo, programado: prog }, t) : null;
+      const filaC = (c) => { const x = rc && rc.filas.find((f) => f.clave === c);
+        return `<tr><td class="l clave">${esc(c)}</td><td class="num"><input type="number" min="0" step="0.25" data-paro-q="${esc(c)}" value="${prog[c] != null ? prog[c] : ''}" style="width:86px"></td>`
+          + (previo ? `<td class="num">${x ? n2(x.prod) : ''}</td><td class="num${x && x.rec > 0 ? ' neg' : ''}">${x ? n2(x.rec) : ''}</td><td class="num">${x && x.bolsas != null ? n0(x.bolsas) : ''}</td>` : '') + '</tr>'; };
+      const cab = `<tr><th class="l">Clave</th><th>Programado QQ</th>${previo ? '<th>Producido QQ</th><th>Recorte QQ</th><th>Recorte bolsas</th>' : ''}</tr>`;
+      const cuerpo = `<div class="paro-form">
+        <p class="dim" style="margin:0 0 10px">${esc(tu.nombre)} · ${esc(plNom)} · ${esc(D.fechaCorta(ui.fecha))}. ${previo ? 'Producido es lo decidido de este turno hoy.' : 'Lo programado se toma de lo decidido de este turno; corrígelo si ya cambiaste lo decidido a lo producido.'}</p>
+        <div class="fila" style="gap:10px;flex-wrap:wrap">
+          <label class="campo">Tipo de falla<select id="paroTipo">${PARO_TIPOS.map((x) => `<option${x === datos.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+          <label class="campo">Desde<input type="time" id="paroDesde" value="${esc(datos.desde)}"></label>
+          <label class="campo">Hasta<input type="time" id="paroHasta" value="${esc(datos.hasta)}"></label>
+        </div>
+        <label class="campo" style="margin-top:10px">Falla técnica<textarea id="paroFalla" rows="3" placeholder="Qué pasó, qué máquina, qué se hizo">${esc(datos.falla)}</textarea></label>
+        <p id="paroErr" class="neg" style="margin:6px 0 0" hidden>Escribe la falla.</p>
+        <div class="tabla-wrap" style="margin-top:12px"><table class="paro-t"><thead>${cab}</thead><tbody>${con.map(filaC).join('')}</tbody></table></div>
+        ${sin.length ? `<details style="margin-top:8px"><summary class="dim" style="cursor:pointer">Otras claves (${sin.length})</summary><table class="paro-t"><tbody>${sin.map(filaC).join('')}</tbody></table></details>` : ''}
+        ${rc ? `<p style="margin:10px 0 0"><b>Programado ${n2(rc.prog)} QQ · producido ${n2(rc.prod)} QQ · recorte ${n2(rc.rec)} QQ</b></p>` : ''}
+      </div>`;
+      const v = await preguntar(previo ? 'Paro de producción' : 'Registrar paro de producción', cuerpo, 'Guardar', previo ? 'Borrar paro' : null);
+      const leer = () => {
+        datos = { tipo: $('#paroTipo').value, desde: $('#paroDesde').value, hasta: $('#paroHasta').value, falla: $('#paroFalla').value.trim() };
+        const np = {}; document.querySelectorAll('#modalCuerpo [data-paro-q]').forEach((i) => { const q = Number(i.value); if (i.value !== '' && q > 0) np[i.dataset.paroQ] = q; }); prog = np;
+      };
+      if (v === 'otro') {
+        if (await preguntar('Borrar paro', `<p>Se borra el apunte del paro de ${esc(tu.nombre)} del ${esc(D.fechaCorta(ui.fecha))}. Lo decidido no cambia.</p>`, 'Borrar')) {
+          delete r.paros[paroId]; D.guardarDias(); pintarProduccion(); aviso('Paro borrado.');
+        }
+        return;
+      }
+      if (!v) return;
+      leer();
+      if (!datos.falla) { aviso('Escribe la falla técnica para guardar el paro.', 'warn'); continue; }
+      if (!r.paros) r.paros = {};
+      const id = paroId || ('p' + Date.now().toString(36));
+      r.paros[id] = { id, turno: tid, planta, programado: prog, tipo: datos.tipo, desde: datos.desde, hasta: datos.hasta, falla: datos.falla, ts: previo ? previo.ts : Date.now(), editado: Date.now() };
+      D.guardarDias(); pintarProduccion();
+      aviso(previo ? 'Paro actualizado.' : 'Paro registrado. Escribe en Decidido lo que de verdad se produjo.');
+      return;
+    }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-paro-nuevo],[data-paro-ver]'); if (!b) return;
+    if (b.dataset.paroNuevo) editarParo(b.dataset.paroNuevo, null); else editarParo(null, b.dataset.paroVer);
+  });
   const calc = () => C.calcularTodo(D.estado, reg(), ui.fecha);
 
   // ================= PRODUCCIÓN =================
@@ -191,6 +267,7 @@
         <div class="qq"><strong>${n1(v.sugerido)}</strong><span>QQ sugeridos</span></div>
         <div class="barra"><i style="width:${pct}%"></i></div>
         <span class="dim" style="font-size:.82rem">${n2(v.decidido)} decididos de ${n2(v.tope)} QQ de capacidad</span>
+        ${parosPlantaHTML(r, x.id, t)}
       </div>`;
     }).join('');
     const amb = pl.AMBAS;
@@ -200,6 +277,7 @@
         <span class="dim" style="font-size:.82rem">${esc(amb.claves.join(', '))} — la planta la define el turno donde se reparta</span>
       </div>` : '';
     $('#plantas').innerHTML = tarjetas + extra;
+    ui.calcParos = t;
 
     // --- turnos ---
     $('#turnos').innerHTML = Object.values(t.turnos).map((x) => {
@@ -212,6 +290,7 @@
         <div class="barra"><i style="width:${pct}%"></i></div>
         ${x.excedido ? '<span class="chip falta" style="margin-top:7px">Pasa el tope</span>'
           : x.bajoMinimo ? `<span class="chip exceso" style="margin-top:7px">Mínimo ${n2(x.minimo)}</span>` : ''}
+        <div class="paro-fila">${parosDe(r).filter((p) => p.turno === x.id).map((p) => `<button type="button" class="chip falta" data-paro-ver="${esc(p.id)}" title="${esc(p.falla)}">⚠ Paro${p.desde ? ' ' + esc(p.desde) + (p.hasta ? '–' + esc(p.hasta) : '') : ''}</button>`).join('')}<button type="button" class="btn sec mini" data-paro-nuevo="${x.id}" title="Deja el apunte de lo programado y la falla que recortó la producción de este turno">⚠ Registrar paro</button></div>
       </div>`;
     }).join('');
 
@@ -2040,7 +2119,7 @@
   }
 
   const celda = (v) => `<td class="num ${v ? '' : 'dim'}">${v ? n2(v) : '—'}</td>`;
-  const acciones = (f) => `<td class="l"><button class="btn sec mini" data-abrir="${f}">Abrir</button>`
+  const acciones = (f) => `<td class="l">${(() => { const ps = Object.values((D.estado.dias[f] || {}).paros || {}); return ps.length ? `<span class="chip falta" title="${esc(ps.map((p) => (D.TURNOS.find((x) => x.id === p.turno) || {}).nombre + ': ' + p.falla).join(' · '))}">⚠ ${ps.length === 1 ? 'Paro' : ps.length + ' paros'}</span> ` : ''; })()}<button class="btn sec mini" data-abrir="${f}">Abrir</button>`
     + `<button class="btn sec mini" data-borrar="${f}">Borrar</button></td>`;
 
   /** Descarga una sola tabla del historial. */

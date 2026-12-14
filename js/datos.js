@@ -980,7 +980,7 @@
     const turnos = Object.values(r.turnos || {}).some((t) => Object.values(t || {}).some((v) => Number(v) > 0));
     return !algo(r.invPM) && !algo(r.stockAyer) && !algo(r.prodAyer) && !algo(r.crudo)
       && !algo(r.prodImport) && !algo(r.turnoImport) && !algo(r.cz5)
-      && !turnos && !(r.nota || '').trim();
+      && !turnos && !(r.nota || '').trim() && !Object.keys(r.paros || {}).length;
   }
   const guardarDias = () => {
     Object.keys(estado.dias).forEach((f) => { if (vacio(estado.dias[f])) delete estado.dias[f]; });
