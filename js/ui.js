@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.106';
+  const VERSION = 'V.2026.107';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -99,7 +99,9 @@
     const tid = previo ? previo.turno : turnoId;
     const tu = D.TURNOS.find((x) => x.id === tid) || { nombre: tid };
     const planta = D.plantaDeTurno(tid), plNom = (D.PLANTAS.find((x) => x.id === planta) || {}).nombre || planta;
-    const claves = D.claves();
+    /* Sólo las claves que hace este turno (más alguna que ya traiga programado). */
+    const suyas = D.claves().filter((c) => (((D.estado.params.prod[c] || {}).turnos) || []).includes(tid));
+    const claves = D.claves().filter((c) => (suyas.length ? suyas.includes(c) : D.puedeEnTurno(c, tid)) || Number(((r.turnos || {})[c] || {})[tid]) > 0 || (previo && Number((previo.programado || {})[c]) > 0));
     let prog = previo ? { ...previo.programado } : {};
     if (!previo) claves.forEach((c) => { const v = Number(((r.turnos || {})[c] || {})[tid]) || 0; if (v > 0) prog[c] = v; });
     let datos = { tipo: previo ? previo.tipo : 'Mecánica', desde: previo ? previo.desde || '' : '', hasta: previo ? previo.hasta || '' : '', falla: previo ? previo.falla : '' };
@@ -119,8 +121,7 @@
         </div>
         <label class="campo" style="margin-top:10px">Falla técnica<textarea id="paroFalla" rows="3" placeholder="Qué pasó, qué máquina, qué se hizo">${esc(datos.falla)}</textarea></label>
         <p id="paroErr" class="neg" style="margin:6px 0 0" hidden>Escribe la falla.</p>
-        <div class="tabla-wrap" style="margin-top:12px"><table class="paro-t"><thead>${cab}</thead><tbody>${con.map(filaC).join('')}</tbody></table></div>
-        ${sin.length ? `<details style="margin-top:8px"><summary class="dim" style="cursor:pointer">Otras claves (${sin.length})</summary><table class="paro-t"><tbody>${sin.map(filaC).join('')}</tbody></table></details>` : ''}
+        <div class="tabla-wrap" style="margin-top:12px"><table class="paro-t"><thead>${cab}</thead><tbody>${con.concat(sin).map(filaC).join('')}</tbody></table></div>
         ${rc ? `<p style="margin:10px 0 0"><b>Programado ${n2(rc.prog)} QQ · producido ${n2(rc.prod)} QQ · recorte ${n2(rc.rec)} QQ</b></p>` : ''}
       </div>`;
       const v = await preguntar(previo ? 'Paro de producción' : 'Registrar paro de producción', cuerpo, 'Guardar', previo ? 'Borrar paro' : null);
