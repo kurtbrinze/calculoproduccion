@@ -572,3 +572,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--rz-foco,#9CA3AF)}
 
 /* Botones secundarios de Producción más pequeños, para que quepan en una línea */
 .btn.chico{min-height:40px;padding:0 9px;font-size:.78rem;white-space:nowrap}
+/* Paros de producción */
+.paro-fila{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.paro-fila .chip{cursor:pointer;border:0;font:inherit;font-size:.75rem}
+.planta .paro-pl{display:inline-flex;margin-top:7px;font-size:.75rem}
+.modal .caja:has(.paro-form){max-width:640px}
+.paro-form label.campo{font-size:.78rem;color:var(--muted);letter-spacing:.03em}
+.paro-form label.campo select,.paro-form label.campo input,.paro-form label.campo textarea{font-size:.95rem;color:var(--ink)}
+.paro-form textarea{width:100%;resize:vertical;font:inherit;padding:8px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink)}
+.paro-t{width:100%;border-collapse:collapse}.paro-t th,.paro-t td{padding:4px 6px;border-bottom:1px solid var(--line)}
