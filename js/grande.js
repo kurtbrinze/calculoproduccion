@@ -32,7 +32,9 @@
       for (const k of GRANDES) {
         let v = await tx('readonly', (st) => st.get(k));
         const ls = (() => { try { return localStorage.getItem(k); } catch (_) { return null; } })();
-        if (v == null && ls != null) {                    // primera vez: pasar de localStorage
+        if (ls != null) {
+          /* Primera vez, o una pestaña con la versión anterior escribió después: lo de localStorage es lo
+             más nuevo (esta versión nunca escribe estas claves ahí). */
           v = ls;
           await tx('readwrite', (st) => st.put(v, k));
         }
