@@ -388,14 +388,31 @@
 
   // ---------- guardado ----------
   const K = 'panprod_';
+  /* Los días, la base de sincronización y las copias de parámetros van a IndexedDB (js/grande.js):
+     en localStorage llenaban el espacio que comparten todas las apps del Centro. */
+  const almacen = (k) => (window.RZGrande && RZGrande.es(K + k) ? RZGrande : localStorage);
   const leer = (k, d) => {
-    try { const v = localStorage.getItem(K + k); return v == null ? d : JSON.parse(v); }
+    try { const v = almacen(k).getItem(K + k); return v == null ? d : JSON.parse(v); }
     catch (_) { return d; }
   };
   const grabar = (k, v) => {
-    try { localStorage.setItem(K + k, JSON.stringify(v)); return true; }
+    try { almacen(k).setItem(K + k, JSON.stringify(v)); if (k === 'dias') publicarDecididos(v); return true; }
     catch (_) { return false; }
   };
+  /* Resumen chico para otras apps del Centro (Temporadas): QQ decididos por día y clave, ±60 días. */
+  function publicarDecididos(dias) {
+    try {
+      const hoy = new Date(), iso = (d) => d.toISOString().slice(0, 10);
+      const desde = iso(new Date(hoy.getTime() - 60 * 864e5)), hasta = iso(new Date(hoy.getTime() + 60 * 864e5)), out = {};
+      Object.keys(dias || {}).forEach((f) => {
+        if (f < desde || f > hasta) return;
+        const t = (dias[f] || {}).turnos || {}, m = {};
+        Object.keys(t).forEach((c) => { const q = Object.values(t[c] || {}).reduce((a, b) => a + (Number(b) || 0), 0); if (q > 0) m[c] = Math.round(q * 100) / 100; });
+        if (Object.keys(m).length) out[f] = m;
+      });
+      localStorage.setItem('panprod_decididos', JSON.stringify(out));
+    } catch (_) {}
+  }
 
   /** Matriz 7x7 de booleanos: fila = día de cálculo, columna = día de venta. */
   const matrizValida = (m) => Array.isArray(m) && m.length === 7 && m.every((f) => Array.isArray(f) && f.length === 7);
