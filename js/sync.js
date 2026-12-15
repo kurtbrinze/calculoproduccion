@@ -91,10 +91,11 @@
     return (h1.toString(36) + h2.toString(36));
   }
 
-  const base = () => { try { return JSON.parse(cfg('syncBase', 'null')) || {}; } catch (_) { return {}; } };
+  const ST = () => (window.RZGrande ? RZGrande : localStorage);   // la base va a IndexedDB (js/grande.js)
+  const base = () => { try { return JSON.parse(ST().getItem('panprod_syncBase') || 'null') || {}; } catch (_) { return {}; } };
   /** Devuelve false si el navegador no la dejó guardar: sin base todo parece distinto. */
   function guardarBase(b) {
-    try { localStorage.setItem('panprod_syncBase', JSON.stringify(b)); return true; }
+    try { ST().setItem('panprod_syncBase', JSON.stringify(b)); return true; }
     catch (_) { return false; }
   }
 
@@ -534,7 +535,7 @@
 
   /** Olvida la huella: la próxima sincronización vuelve a preguntar. */
   function reiniciar() {
-    delCfg('syncBase'); delCfg('syncEtag'); delCfg('syncUltima');
+    ST().removeItem('panprod_syncBase'); delCfg('syncEtag'); delCfg('syncUltima');
   }
 
   window.Sync = {
