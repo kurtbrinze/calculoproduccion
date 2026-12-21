@@ -43,7 +43,7 @@ body{
   font-size:15px; line-height:1.45; -webkit-tap-highlight-color:transparent;
   padding-bottom:calc(98px + env(safe-area-inset-bottom));
 }
-.wrap{max-width:1500px;margin:0 auto;padding:0 16px 24px}
+.wrap{max-width:none;margin:0;padding:0 28px 24px}
 button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
 ::selection{background:color-mix(in srgb,var(--rz-tx,#F3F4F6) 28%,transparent)}
@@ -243,7 +243,7 @@ tr.detalle td{background:#0E1621;padding:0;border-bottom:2px solid var(--line-2)
   backdrop-filter:blur(8px);border-top:1px solid var(--line-2);
   padding:10px 16px calc(10px + env(safe-area-inset-bottom));
 }
-.bar .in{max-width:1500px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar .in{max-width:none;margin:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .bar .info{margin-right:auto;color:var(--muted);font-size:.86rem}
 .bar .info b{color:var(--ink)}
 
