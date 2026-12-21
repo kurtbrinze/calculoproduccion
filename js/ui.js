@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.110';
+  const VERSION = 'V.2026.111';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -248,6 +248,22 @@
     el.querySelectorAll('[data-evesp]').forEach((i) => { i.onchange = () => { E.setApagado(i.dataset.evesp, i.dataset.ancla, !i.checked); sinMoverse(pintarProduccion); }; });
   }
 
+  /* Columnas que no saltan: cada tabla recuerda el ancho más grande que ha tenido cada columna
+     (por fecha y área) y no lo achica al repintar. Escribir en Decidido cambia textos (sugerido,
+     alerta, cobertura) y sin esto las columnas se movían a los lados con cada ingreso. */
+  const ANCHOS = new Map();
+  function anchosEstables(root) {
+    if (!root) return;
+    root.querySelectorAll('table[data-anchos]').forEach((t) => {
+      const fila = t.tHead && t.tHead.rows[t.tHead.rows.length - 1]; if (!fila) return;
+      const k = t.dataset.anchos + '|' + ui.fecha + '|' + [...fila.cells].map((c) => c.textContent.trim().slice(0, 12)).join('¦');
+      const prev = ANCHOS.get(k) || [];
+      const ahora = [...fila.cells].map((c) => c.getBoundingClientRect().width);
+      const max = ahora.map((w, i) => Math.ceil(Math.max(w, prev[i] || 0)));
+      ANCHOS.set(k, max);
+      [...fila.cells].forEach((c, i) => { c.style.minWidth = max[i] + 'px'; });
+    });
+  }
   function pintarProduccion() {
     try { window.dispatchEvent(new CustomEvent('prod-pinta', { detail: { fecha: ui.fecha } })); } catch (_) {}
     const t = calc();
@@ -436,10 +452,11 @@
         </div>
         ${ayer}
         <div class="tablabox" style="border:0;border-top:1px solid var(--line);border-radius:0">
-          <table><thead>${th}</thead><tbody>${tb}</tbody><tfoot>${pie}</tfoot></table>
+          <table data-anchos="prod-${esc(area.id)}"><thead>${th}</thead><tbody>${tb}</tbody><tfoot>${pie}</tfoot></table>
         </div></div>`;
     }).join('');
     $('#famCont').innerHTML = cuerpo;
+    anchosEstables($('#famCont'));
 
     /* El botón de sincronizar de la barra se muestra según esté encendida.
        Antes se quedaba escondido hasta entrar a Parámetros y sólo se veía
