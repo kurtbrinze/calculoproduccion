@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.111';
+  const VERSION = 'V.2026.112';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -456,7 +456,7 @@
         </div></div>`;
     }).join('');
     $('#famCont').innerHTML = cuerpo;
-    anchosEstables($('#famCont'));
+    /* Los anchos estables los pone ahora el script común de tablas del Centro (rz-tablas.js) para todas las apps. */
 
     /* El botón de sincronizar de la barra se muestra según esté encendida.
        Antes se quedaba escondido hasta entrar a Parámetros y sólo se veía
