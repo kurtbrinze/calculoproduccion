@@ -582,3 +582,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--rz-foco,#9CA3AF)}
 .paro-form textarea{width:100%;resize:vertical;font:inherit;padding:8px 10px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink)}
 .paro-t{width:100%;border-collapse:collapse}.paro-t th,.paro-t td{padding:4px 6px;border-bottom:1px solid var(--line)}
 .paro-fh{display:flex;gap:6px}.paro-fh input[type=date]{min-width:140px}
+
+/* Franja fija de revisión y filas de alto parejo en Producción: nada se corre al escribir. */
+.revprod{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);margin:0 0 12px;padding:4px 14px}
+.rev-l{height:30px;display:flex;align-items:center;gap:10px;min-width:0;font-size:.88rem;white-space:nowrap}
+.rev-l b{flex:none}.rev-l span{overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+.rev-l::before{content:'✓';width:16px;flex:none;font-weight:700;color:color-mix(in srgb,#16a34a 70%,var(--rz-tx,#F3F4F6))}
+.rev-l.mal::before{content:'!';color:var(--danger)}.rev-l.mal b{color:var(--danger)}
+table[data-anchos] tbody tr[data-fila]{height:58px}
+table[data-anchos] td.num .mini{white-space:nowrap}
+table[data-anchos] th.cSug::after,table[data-anchos] th.cDec::after{content:'de 1,111 que hacen falta';display:block;height:0;overflow:hidden;visibility:hidden;font-size:.72rem;font-weight:400;letter-spacing:0;text-transform:none;white-space:nowrap}
+table[data-anchos] th.cDec::after{content:'111.5 en total'}
+#avisosProd,#avisosInv{display:flow-root}

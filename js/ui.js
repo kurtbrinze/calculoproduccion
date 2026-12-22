@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.Datos, C = window.Calculo, X = window.Excel;
-  const VERSION = 'V.2026.113';
+  const VERSION = 'V.2026.114';
   const CZ5_UXQ = 1550;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
@@ -248,21 +248,13 @@
     el.querySelectorAll('[data-evesp]').forEach((i) => { i.onchange = () => { E.setApagado(i.dataset.evesp, i.dataset.ancla, !i.checked); sinMoverse(pintarProduccion); }; });
   }
 
-  /* Columnas que no saltan: cada tabla recuerda el ancho más grande que ha tenido cada columna
-     (por fecha y área) y no lo achica al repintar. Escribir en Decidido cambia textos (sugerido,
-     alerta, cobertura) y sin esto las columnas se movían a los lados con cada ingreso. */
-  const ANCHOS = new Map();
-  function anchosEstables(root) {
-    if (!root) return;
-    root.querySelectorAll('table[data-anchos]').forEach((t) => {
-      const fila = t.tHead && t.tHead.rows[t.tHead.rows.length - 1]; if (!fila) return;
-      const k = t.dataset.anchos + '|' + ui.fecha + '|' + [...fila.cells].map((c) => c.textContent.trim().slice(0, 12)).join('¦');
-      const prev = ANCHOS.get(k) || [];
-      const ahora = [...fila.cells].map((c) => c.getBoundingClientRect().width);
-      const max = ahora.map((w, i) => Math.ceil(Math.max(w, prev[i] || 0)));
-      ANCHOS.set(k, max);
-      [...fila.cells].forEach((c, i) => { c.style.minWidth = max[i] + 'px'; });
-    });
+  /* Avisos que no empujan la pantalla: mientras se trabaja en la misma fecha, la caja de avisos no se
+     encoge; si uno se resuelve al escribir, las tablas de abajo no suben. */
+  function ponerAvisos(el, html) {
+    const k = ui.fecha + '|' + ui.tab + '|' + (ui.visita || 0) + '|' + window.innerWidth;
+    if (el.dataset.k !== k) { el.dataset.k = k; el.style.minHeight = ''; }
+    el.innerHTML = html;
+    const h = el.offsetHeight; if (h) el.style.minHeight = h + 'px';
   }
   function pintarProduccion() {
     try { window.dispatchEvent(new CustomEvent('prod-pinta', { detail: { fecha: ui.fecha } })); } catch (_) {}
@@ -322,7 +314,7 @@
         <div class="qq"><strong>${n2(x.usado)}</strong><span>de ${n2(x.tope)} QQ</span></div>
         <div class="barra"><i style="width:${pct}%"></i></div>
         ${x.excedido ? '<span class="chip falta" style="margin-top:7px">Pasa el tope</span>'
-          : x.bajoMinimo ? `<span class="chip exceso" style="margin-top:7px">Mínimo ${n2(x.minimo)}</span>` : ''}
+          : x.bajoMinimo ? `<span class="chip exceso" style="margin-top:7px">Mínimo ${n2(x.minimo)}</span>` : '<span class="chip" style="margin-top:7px;visibility:hidden">&nbsp;</span>'}
         <div class="paro-fila">${parosDe(r).filter((p) => p.turno === x.id).map((p) => `<button type="button" class="chip falta" data-paro-ver="${esc(p.id)}" title="${esc(p.falla)}">⚠ Paro${p.fechaFin && p.fechaFin > ui.fecha ? ' hasta ' + esc(D.fechaCorta(p.fechaFin)) : p.desde ? ' ' + esc(p.desde) + (p.hasta ? '–' + esc(p.hasta) : '') : ''}</button>`).join('')}${parosQueSiguen(ui.fecha).filter((p) => p.turno === x.id).map((p) => `<button type="button" class="chip falta" data-paro-ver="${esc(p.id)}" data-paro-origen="${p.origen}" title="${esc(p.falla)} · ${esc(rangoParo(p, p.origen))}">⚠ Paro sigue · desde ${esc(D.fechaCorta(p.origen))}</button>`).join('')}<button type="button" class="btn sec mini" data-paro-nuevo="${x.id}" title="Deja el apunte de lo programado y la falla que recortó la producción de este turno">⚠ Registrar paro</button></div>
       </div>`;
     }).join('');
@@ -343,12 +335,9 @@
         conPed.map((f) => `${f.clave} ${n0(f.pedidoBolsas)} b`).join(' · ')
         + '. Ya están sumadas al sugerido; el detalle de cada clave dice para quién y para cuándo.']);
     }
+    /* Lo que cambia al escribir (topes y pedidos sin cubrir) va en una franja que siempre está y siempre
+       mide lo mismo: antes eran avisos que aparecían y desaparecían, y corrían las tablas. */
     const enRiesgo = t.filas.filter((f) => f.faltaPedido > 0);
-    if (enRiesgo.length) {
-      av.push(['err', enRiesgo.length === 1 ? 'Un pedido no queda cubierto' : `${enRiesgo.length} pedidos no quedan cubiertos`,
-        enRiesgo.map((f) => `${f.clave} faltan ${n0(f.faltaPedido)} b`).join(' · ')
-        + '. Sube un tope de turno, muévelo a otro turno, o escribe los quintales a mano.']);
-    }
     const paran = D.PLANTAS.filter((x) => t.plantas[x.id] && !t.plantas[x.id].trabaja);
     if (paran.length) av.push(['', `${paran.map((x) => x.nombre).join(' y ')} no trabaja${paran.length > 1 ? 'n' : ''} este día`,
       'Sus turnos quedan fuera del reparto. El calendario de cada planta se cambia en Parámetros.']);
@@ -360,7 +349,12 @@
       + '. Se siguen repartiendo en sus turnos de siempre, así que el sugerido por planta no cuadra con lo decidido. '
       + 'Se arregla en Parámetros: o marcas la otra planta, o le das un turno de la planta marcada.']);
     const exc = Object.values(t.turnos).filter((x) => x.excedido);
-    if (exc.length) av.push(['err', 'Hay turnos pasados de tope', exc.map((x) => `${x.nombre}: ${n2(x.usado)} de ${n2(x.tope)} QQ`).join(' · ')]);
+    const linea = (mal, tit, det, ayuda) => `<div class="rev-l ${mal ? 'mal' : 'ok'}" title="${esc(mal ? tit + ': ' + det + ayuda : tit)}"><b>${esc(tit)}</b><span>${esc(det)}</span></div>`;
+    const totPed = t.filas.filter((f) => f.pedidoBolsas > 0).length;
+    $('#revProd').innerHTML = linea(exc.length, exc.length ? 'Turnos pasados de tope' : 'Turnos dentro del tope',
+      exc.map((x) => `${x.nombre}: ${n2(x.usado)} de ${n2(x.tope)} QQ`).join(' · '), '')
+      + linea(enRiesgo.length, enRiesgo.length ? (enRiesgo.length === 1 ? 'Un pedido sin cubrir' : `${enRiesgo.length} pedidos sin cubrir`) : (totPed ? 'Pedidos especiales cubiertos' : 'Sin pedidos especiales pendientes'),
+        enRiesgo.map((f) => `${f.clave} faltan ${n0(f.faltaPedido)} b`).join(' · '), '. Sube un tope de turno, muévelo a otro turno, o escribe los quintales a mano.');
     if (ui.sinTurnoHoy && ui.sinTurnoHoy.length) {
       av.push(['', `${ui.sinTurnoHoy.length} claves no entraron al reparto`,
         ui.sinTurnoHoy.map((x) => `${x.clave} ${n2(x.qq)} qq`).join(' · ')
@@ -373,7 +367,7 @@
         + '. Se puede subir un tope en Parámetros, mover claves a otro turno, o dejarlo así y vigilar la cobertura.']);
     }
     publicarResumen(t);
-    $('#avisosProd').innerHTML = av.map(([c, h, p]) => `<div class="aviso ${c}"><h4>${esc(h)}</h4><p>${esc(p)}</p></div>`).join('');
+    ponerAvisos($('#avisosProd'), av.map(([c, h, p]) => `<div class="aviso ${c}"><h4>${esc(h)}</h4><p>${esc(p)}</p></div>`).join(''));
 
     // --- una tabla por área de producción ---
     const dHoy = D.fechaCorta(ui.fecha);
@@ -404,9 +398,9 @@
       const ids = turnos.map((x) => x.id);
       const th = `<tr>
         ${th2('Clave', '', 'l')}
-        ${th2('Stock + prod', dAyer)}${th2('Teórico PM hoy', dHoy)}${th2('Sugerido QQ', 'hasta donde cabe')}
+        ${th2('Stock + prod', dAyer)}${th2('Teórico PM hoy', dHoy)}${th2('Sugerido QQ', 'hasta donde cabe', 'cSug')}
         ${turnos.map((x) => th2(x.nombre + (x.rota ? ` · ${D.momentoDeTurno(x.id, ui.fecha)}` : ''), dHoy)).join('')}
-        ${th2('Decidido QQ', dHoy)}${th2('= Bolsas', dHoy)}
+        ${th2('Decidido QQ', dHoy, 'cDec')}${th2('= Bolsas', dHoy)}
         ${th2('Teórico PM mañana', dMan)}${th2('Cobertura', '')}${th2('Alerta', '', 'l')}</tr>`;
       const tb = filas.map((f) => filaProd(f, turnos, ids, t.turnos)).join('');
       const sumArea = filas.reduce((a, f) => a + decididoEn(f, ids), 0);
@@ -766,7 +760,7 @@
     }
     if (sinInv === t.filas.length) av.push(['', 'Falta el INV PM de hoy',
       'Es el conteo del cierre. Léelo de la foto o impórtalo; sirve para medir la venta real contra el promedio.']);
-    $('#avisosInv').innerHTML = av.map(([c, h, p2]) => `<div class="aviso ${c}"><h4>${esc(h)}</h4><p>${esc(p2)}</p></div>`).join('');
+    ponerAvisos($('#avisosInv'), av.map(([c, h, p2]) => `<div class="aviso ${c}"><h4>${esc(h)}</h4><p>${esc(p2)}</p></div>`).join(''));
 
     $('#pistaInv').innerHTML = 'Los números en gris de <b>STOCK AYER</b> y <b>PROD AYER</b> se toman solos del día anterior. '
       + 'Si escribes encima, ese valor manda y queda en blanco sobre el fondo.';
@@ -3790,7 +3784,7 @@
     const tabs = { prod: '#tabProd', inv: '#tabInv', ped: '#tabPed', bolsa: '#tabBolsa',
       sec: '#tabSec', hist: '#tabHist', prom: '#tabProm', param: '#tabParam' };
     window.irA = (k) => {
-      ui.tab = k;
+      ui.tab = k; ui.visita = (ui.visita || 0) + 1;
       pintarDiaTrab();
       Object.keys(paneles).forEach((x) => {
         $(paneles[x]).hidden = x !== k;
